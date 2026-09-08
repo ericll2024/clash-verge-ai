@@ -133,7 +133,11 @@ async fn test_single_ai_target(client: &Client, target: &str) -> AiSiteUnlockIte
                 AiSiteUnlockItem {
                     name: "Telegram".to_string(),
                     ok,
-                    status: if ok { "成功".to_string() } else { format!("HTTP {status}") },
+                    status: if ok {
+                        "成功".to_string()
+                    } else {
+                        format!("HTTP {status}")
+                    },
                     region: None,
                 }
             }
@@ -149,11 +153,19 @@ async fn test_single_ai_target(client: &Client, target: &str) -> AiSiteUnlockIte
             Ok(resp) => {
                 let status = resp.status().as_u16();
                 let ok = status < 400;
-                let region = resp.headers().get("cf-ipcountry").and_then(|h| h.to_str().ok()).map(String::from);
+                let region = resp
+                    .headers()
+                    .get("cf-ipcountry")
+                    .and_then(|h| h.to_str().ok())
+                    .map(String::from);
                 AiSiteUnlockItem {
                     name: "Grok (xAI)".to_string(),
                     ok,
-                    status: if ok { "成功".to_string() } else { format!("HTTP {status}") },
+                    status: if ok {
+                        "成功".to_string()
+                    } else {
+                        format!("HTTP {status}")
+                    },
                     region,
                 }
             }
@@ -196,11 +208,19 @@ async fn test_single_ai_target(client: &Client, target: &str) -> AiSiteUnlockIte
             Ok(resp) => {
                 let status = resp.status().as_u16();
                 let ok = status < 400;
-                let region = resp.headers().get("cf-ipcountry").and_then(|h| h.to_str().ok()).map(String::from);
+                let region = resp
+                    .headers()
+                    .get("cf-ipcountry")
+                    .and_then(|h| h.to_str().ok())
+                    .map(String::from);
                 AiSiteUnlockItem {
                     name: "Perplexity AI".to_string(),
                     ok,
-                    status: if ok { "成功".to_string() } else { format!("HTTP {status}") },
+                    status: if ok {
+                        "成功".to_string()
+                    } else {
+                        format!("HTTP {status}")
+                    },
                     region,
                 }
             }
@@ -216,11 +236,19 @@ async fn test_single_ai_target(client: &Client, target: &str) -> AiSiteUnlockIte
             Ok(resp) => {
                 let status = resp.status().as_u16();
                 let ok = status < 400;
-                let region = resp.headers().get("cf-ipcountry").and_then(|h| h.to_str().ok()).map(String::from);
+                let region = resp
+                    .headers()
+                    .get("cf-ipcountry")
+                    .and_then(|h| h.to_str().ok())
+                    .map(String::from);
                 AiSiteUnlockItem {
                     name: "DeepSeek (深度求索)".to_string(),
                     ok,
-                    status: if ok { "成功".to_string() } else { format!("HTTP {status}") },
+                    status: if ok {
+                        "成功".to_string()
+                    } else {
+                        format!("HTTP {status}")
+                    },
                     region,
                 }
             }
@@ -236,11 +264,19 @@ async fn test_single_ai_target(client: &Client, target: &str) -> AiSiteUnlockIte
             Ok(resp) => {
                 let status = resp.status().as_u16();
                 let ok = status < 400;
-                let region = resp.headers().get("cf-ipcountry").and_then(|h| h.to_str().ok()).map(String::from);
+                let region = resp
+                    .headers()
+                    .get("cf-ipcountry")
+                    .and_then(|h| h.to_str().ok())
+                    .map(String::from);
                 AiSiteUnlockItem {
                     name: "Midjourney".to_string(),
                     ok,
-                    status: if ok { "成功".to_string() } else { format!("HTTP {status}") },
+                    status: if ok {
+                        "成功".to_string()
+                    } else {
+                        format!("HTTP {status}")
+                    },
                     region,
                 }
             }
@@ -256,11 +292,19 @@ async fn test_single_ai_target(client: &Client, target: &str) -> AiSiteUnlockIte
             Ok(resp) => {
                 let status = resp.status().as_u16();
                 let ok = status < 400;
-                let region = resp.headers().get("cf-ipcountry").and_then(|h| h.to_str().ok()).map(String::from);
+                let region = resp
+                    .headers()
+                    .get("cf-ipcountry")
+                    .and_then(|h| h.to_str().ok())
+                    .map(String::from);
                 AiSiteUnlockItem {
                     name: "Poe (Quora)".to_string(),
                     ok,
-                    status: if ok { "成功".to_string() } else { format!("HTTP {status}") },
+                    status: if ok {
+                        "成功".to_string()
+                    } else {
+                        format!("HTTP {status}")
+                    },
                     region,
                 }
             }
