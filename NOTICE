@@ -1,0 +1,30 @@
+# NOTICE & MODIFICATION STATEMENT
+
+This software is a derivative work and secondary modification based on **Clash Verge Rev** (and originally **Clash Verge**).
+
+## Original Works and Copyright
+- **Clash Verge Rev**: Copyright (C) 2024-2026 clash-verge-rev team and contributors.
+- **Clash Verge**: Copyright (C) 2022-2024 zzzgydi and contributors.
+- **Upstream Repositories**:
+  - https://github.com/clash-verge-rev/clash-verge-rev
+  - https://github.com/zzzgydi/clash-verge
+
+## License
+This program is free software: you can redistribute it and/or modify it under the terms of the **GNU General Public License as published by the Free Software Foundation, version 3 (GPL-3.0-only)**.
+
+## Modifications by ericll2024 (2026)
+In accordance with Section 5(a) of the GNU General Public License version 3, the following modifications and enhancements have been made to adapt to modern AI application environments:
+1. **AI Proxy Group & Intelligent Routing**:
+   - Added automatic runtime injection of dedicated `AI分组` (AI Group).
+   - Top-priority rule chain generation for OpenAI, ChatGPT, Google Gemini, and IPPure domains.
+2. **ChatGPT & Google Gemini Unlock Detection**:
+   - Built-in concurrent unlock testing against ChatGPT Web and Google Gemini access endpoints.
+   - Automated qualified-node candidate filtering and dynamic group membership synchronization.
+3. **IPPure IP Purity & Fraud Score Inspection**:
+   - Integrated node exit IP evaluation via IPPure (https://ippure.com) and IP risk scoring.
+   - UI badges indicating real exit IP, ASN, ISP, residential vs datacenter designation, and risk scoring (green/blue/orange/red).
+
+## Disclaimer
+This project is an independent open-source fork maintained by ericll2024. It is **NOT** officially affiliated with, endorsed by, or sponsored by the original Clash Verge Rev team, OpenAI, Google, or IPPure.
+All trademarks, service marks, and company names belong to their respective owners.
+This software is provided "AS IS", WITHOUT WARRANTY OF ANY KIND, under Sections 15 and 16 of the GNU GPLv3.

@@ -2,9 +2,9 @@
 name = "clash-verge"
 version = "2.5.4"
 description = "clash verge"
-authors = ["zzzgydi", "Tunglies", "wonfen", "MystiPanda"]
+authors = ["zzzgydi", "Tunglies", "wonfen", "MystiPanda", "ericll2024"]
 license = "GPL-3.0-only"
-repository = "https://github.com/clash-verge-rev/clash-verge-rev.git"
+repository = "https://github.com/ericll2024/clash-verge-ai.git"
 default-run = "clash-verge"
 build = "build.rs"
 edition = "2024"

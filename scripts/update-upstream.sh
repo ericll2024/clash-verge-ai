@@ -2,7 +2,7 @@
 set -e
 
 echo "========================================================"
-echo "    Clash Verge Rev - AI 功能模块上游代码安全更新助手    "
+echo "    Clash Verge AI - 上游官方代码安全同步更新助手    "
 echo "========================================================"
 
 # 1. 检查未提交文件并暂存
@@ -13,16 +13,27 @@ if ! git diff --quiet || ! git diff --cached --quiet; then
     STASHED=1
 fi
 
-# 2. 获取远程最新更新
+# 2. 确定上游 remote（优先 upstream，其次 origin）
+REMOTE="upstream"
+if ! git remote get-url upstream >/dev/null 2>&1; then
+    if git remote get-url origin | grep -q "clash-verge-rev"; then
+        REMOTE="origin"
+    else
+        echo "🔗 未找到 upstream remote，正在自动添加官方上游仓库..."
+        git remote add upstream https://github.com/clash-verge-rev/clash-verge-rev.git
+        REMOTE="upstream"
+    fi
+fi
+
 CURRENT_BRANCH=$(git branch --show-current)
 echo "🌿 当前分支: $CURRENT_BRANCH"
-echo "🔄 正在从远程仓库拉取最新变更 (git fetch origin)..."
-git fetch origin
+echo "🔄 正在从上游仓库拉取最新变更 (git fetch $REMOTE)..."
+git fetch "$REMOTE"
 
 # 判断上游主分支是 dev 还是 main
-UPSTREAM_BRANCH="origin/dev"
-if ! git rev-parse --verify origin/dev >/dev/null 2>&1; then
-    UPSTREAM_BRANCH="origin/main"
+UPSTREAM_BRANCH="$REMOTE/dev"
+if ! git rev-parse --verify "$REMOTE/dev" >/dev/null 2>&1; then
+    UPSTREAM_BRANCH="$REMOTE/main"
 fi
 
 echo "🚀 正在将最新上游代码 ($UPSTREAM_BRANCH) 变基 (rebase) 到当前分支..."
@@ -49,5 +60,5 @@ mkdir -p patches
 git diff "$UPSTREAM_BRANCH" > patches/ai-group-feature.patch 2>/dev/null || true
 
 echo "========================================================"
-echo "🎉 代码更新已完成！您的【AI 分组】与【IPPure 检测】功能正常保留。"
+echo "🎉 上游代码同步完成！您的【AI 分组】与【IPPure 检测】功能已完整保留。"
 echo "========================================================"
