@@ -164,6 +164,7 @@ pub async fn enhance_ai_group(mut config: Mapping) -> Mapping {
         format!("DOMAIN-SUFFIX,makersuite.google.com,{AI_GROUP_NAME}"),
         format!("DOMAIN,ai.google.dev,{AI_GROUP_NAME}"),
         format!("DOMAIN-SUFFIX,ippure.com,{AI_GROUP_NAME}"),
+        format!("DOMAIN-SUFFIX,ipquery.io,{AI_GROUP_NAME}"),
         format!("GEOSITE,openai,{AI_GROUP_NAME}"),
         format!("GEOSITE,google-gemini,{AI_GROUP_NAME}"),
     ];

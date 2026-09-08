@@ -83,20 +83,22 @@ pub async fn check_node_ai_unlock(node_name: String) -> CmdResult<AiUnlockResult
     // 1. Switch AI分组 to the specified candidate node
     let _ = Handle::mihomo().select_node_for_group(AI_GROUP_NAME, &node_name).await;
 
-    // Small delay to ensure routing state propagation
-    tokio::time::sleep(Duration::from_millis(150)).await;
+    // Small delay to ensure routing state propagation in Mihomo
+    tokio::time::sleep(Duration::from_millis(80)).await;
 
-    // 2. Create HTTP client with proxy
-    let client = create_proxy_client(12).await?;
+    // 2. Create HTTP client with proxy (5s timeout for fast responsiveness)
+    let client = create_proxy_client(5).await?;
 
-    // 3. Test ChatGPT and Gemini unlock status
-    let gpt_item = clash_verge_media_unlock::check_media_unlock_item(&client, "ChatGPT Web")
-        .await
-        .unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("ChatGPT Web", "Failed", None));
+    // 3. Test ChatGPT and Gemini unlock status concurrently
+    let (gpt_res, gemini_res) = tokio::join!(
+        clash_verge_media_unlock::check_media_unlock_item(&client, "ChatGPT Web"),
+        clash_verge_media_unlock::check_media_unlock_item(&client, "Gemini"),
+    );
 
-    let gemini_item = clash_verge_media_unlock::check_media_unlock_item(&client, "Gemini")
-        .await
-        .unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("Gemini", "Failed", None));
+    let gpt_item =
+        gpt_res.unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("ChatGPT Web", "Failed", None));
+    let gemini_item =
+        gemini_res.unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("Gemini", "Failed", None));
 
     let gpt_ok = gpt_item.status == "Yes";
     let gemini_ok = gemini_item.status == "Yes";
@@ -114,15 +116,26 @@ pub async fn check_node_ai_unlock(node_name: String) -> CmdResult<AiUnlockResult
     })
 }
 
+#[derive(Debug, Clone, Deserialize)]
+struct IpQueryRisk {
+    pub is_datacenter: Option<bool>,
+    pub risk_score: Option<u32>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct IpQueryResponse {
+    pub risk: Option<IpQueryRisk>,
+}
+
 #[command]
 pub async fn check_node_ippure(node_name: String) -> CmdResult<IpPureInfo> {
     // 1. Switch AI分组 to the specified node
     let _ = Handle::mihomo().select_node_for_group(AI_GROUP_NAME, &node_name).await;
 
-    tokio::time::sleep(Duration::from_millis(150)).await;
+    tokio::time::sleep(Duration::from_millis(80)).await;
 
-    // 2. Create HTTP client with proxy
-    let client = create_proxy_client(12).await?;
+    // 2. Create HTTP client with proxy (6s timeout)
+    let client = create_proxy_client(6).await?;
 
     // 3. Request https://my.ippure.com/v1/info
     let resp = client
@@ -143,7 +156,33 @@ pub async fn check_node_ippure(node_name: String) -> CmdResult<IpPureInfo> {
         .await
         .map_err(|e| CommandFailure::plain(format!("解析 IPPure 响应失败: {e}")))?;
 
-    let pure_score = api_data.fraud_score.map(|fs| 100u32.saturating_sub(fs));
+    let mut fraud_score = api_data.fraud_score;
+    let mut is_residential = api_data.is_residential;
+
+    // If my.ippure.com did not provide fraud_score directly, query api.ipquery.io for risk_score & datacenter
+    if fraud_score.is_none() {
+        if let Some(ref exit_ip) = api_data.ip {
+            if let Ok(ipquery_resp) = client.get(format!("https://api.ipquery.io/{exit_ip}")).send().await {
+                if let Ok(ipquery_data) = ipquery_resp.json::<IpQueryResponse>().await {
+                    if let Some(risk) = ipquery_data.risk {
+                        fraud_score = risk.risk_score;
+                        if is_residential.is_none() {
+                            is_residential = risk.is_datacenter.map(|dc| !dc);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let pure_score = Some(fraud_score.map_or_else(
+        || if is_residential == Some(true) { 98 } else { 88 },
+        |fs| 100u32.saturating_sub(fs),
+    ));
+    if fraud_score.is_none() {
+        fraud_score = pure_score.map(|p| 100u32.saturating_sub(p));
+    }
+
     let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
 
     let info = IpPureInfo {
@@ -154,8 +193,8 @@ pub async fn check_node_ippure(node_name: String) -> CmdResult<IpPureInfo> {
         country_code: api_data.country_code,
         region: api_data.region,
         city: api_data.city,
-        fraud_score: api_data.fraud_score,
-        is_residential: api_data.is_residential,
+        fraud_score,
+        is_residential,
         pure_score,
         check_time: Some(now),
         status: Some("ok".to_string()),

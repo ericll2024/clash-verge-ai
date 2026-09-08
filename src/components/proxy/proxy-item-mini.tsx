@@ -11,6 +11,8 @@ import {
   type ResolvedProxyMember,
 } from '@/types/proxy-view'
 
+import { AIGroupNodeSubInfo } from './ai-group'
+
 interface Props {
   group: ProxyGroupView
   member: ResolvedProxyMember
@@ -44,7 +46,9 @@ export const ProxyItemMini = (props: Props) => {
       onClick={unresolved ? undefined : () => onClick?.(member)}
       sx={[
         {
-          height: 56,
+          minHeight: 56,
+          height: group.name === 'AI分组' ? 'auto' : 56,
+          py: group.name === 'AI分组' ? 0.75 : 0,
           borderRadius: 1.5,
           pl: 1.5,
           pr: 1,
@@ -81,7 +85,10 @@ export const ProxyItemMini = (props: Props) => {
         },
       ]}
     >
-      <Box title={`${name}\n${now ?? ''}`} sx={{ overflow: 'hidden' }}>
+      <Box
+        title={`${name}\n${now ?? ''}`}
+        sx={{ overflow: 'hidden', flex: 1, minWidth: 0 }}
+      >
         <Typography
           variant="body2"
           component="div"
@@ -152,6 +159,10 @@ export const ProxyItemMini = (props: Props) => {
               </TypeBox>
             )}
           </Box>
+        )}
+
+        {group.name === 'AI分组' && !unresolved && (
+          <AIGroupNodeSubInfo nodeName={name} groupName={group.name} mini />
         )}
       </Box>
       <Box

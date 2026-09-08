@@ -21,7 +21,7 @@ import {
   type ResolvedProxyMember,
 } from '@/types/proxy-view'
 
-import { AIGroupBadge } from './ai-group'
+import { AIGroupBadge, AIGroupNodeSubInfo } from './ai-group'
 
 interface Props {
   group: ProxyGroupView
@@ -94,7 +94,9 @@ export const ProxyItem = (props: Props) => {
               },
               backgroundColor: bgcolor,
               marginBottom: '8px',
-              height: '40px',
+              minHeight: '40px',
+              height: group.name === 'AI分组' ? 'auto' : '40px',
+              py: group.name === 'AI分组' ? 0.75 : 0,
             }
           },
         ]}
@@ -103,32 +105,37 @@ export const ProxyItem = (props: Props) => {
           title={name}
           secondary={
             <>
-              <Box
-                sx={{
-                  display: 'inline-block',
-                  marginRight: '8px',
-                  fontSize: '14px',
-                  color: 'text.primary',
-                }}
-              >
-                {name}
-                {showType && now && ` - ${now}`}
+              <Box>
+                <Box
+                  sx={{
+                    display: 'inline-block',
+                    marginRight: '8px',
+                    fontSize: '14px',
+                    color: 'text.primary',
+                  }}
+                >
+                  {name}
+                  {showType && now && ` - ${now}`}
+                </Box>
+                {showType && <TypeBox>{type}</TypeBox>}
+                {!unresolved && showType && details?.udp && (
+                  <TypeBox>UDP</TypeBox>
+                )}
+                {!unresolved && showType && details?.xudp && (
+                  <TypeBox>XUDP</TypeBox>
+                )}
+                {!unresolved && showType && details?.tfo && (
+                  <TypeBox>TFO</TypeBox>
+                )}
+                {!unresolved && showType && details?.mptcp && (
+                  <TypeBox>MPTCP</TypeBox>
+                )}
+                {!unresolved && showType && details?.smux && (
+                  <TypeBox>SMUX</TypeBox>
+                )}
               </Box>
-              {showType && <TypeBox>{type}</TypeBox>}
-              {!unresolved && showType && details?.udp && (
-                <TypeBox>UDP</TypeBox>
-              )}
-              {!unresolved && showType && details?.xudp && (
-                <TypeBox>XUDP</TypeBox>
-              )}
-              {!unresolved && showType && details?.tfo && (
-                <TypeBox>TFO</TypeBox>
-              )}
-              {!unresolved && showType && details?.mptcp && (
-                <TypeBox>MPTCP</TypeBox>
-              )}
-              {!unresolved && showType && details?.smux && (
-                <TypeBox>SMUX</TypeBox>
+              {group.name === 'AI分组' && !unresolved && (
+                <AIGroupNodeSubInfo nodeName={name} groupName={group.name} />
               )}
             </>
           }

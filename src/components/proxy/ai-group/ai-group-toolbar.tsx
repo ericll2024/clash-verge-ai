@@ -50,6 +50,93 @@ interface TestItemState {
   ippureResult?: IpPureInfo
 }
 
+// 严格过滤非真实代理节点的伪节点、公告、规则以及策略组
+const INVALID_NODE_TYPES = new Set([
+  'compatible',
+  'direct',
+  'reject',
+  'pass',
+  'dns',
+  'unknown',
+])
+
+const NOTICE_KEYWORDS = [
+  '更新订阅',
+  '激活订阅',
+  '官网',
+  '托管',
+  '转换',
+  '剩余流量',
+  '到期',
+  '重置',
+  '群',
+  'tg',
+  'telegram',
+  '公告',
+  '通知',
+  '提示',
+  '套餐',
+  '续费',
+  '流量',
+  '客服',
+  '说明',
+  '规则',
+  'expire',
+  'traffic',
+  'reset',
+  'notice',
+  'announcement',
+  'compatible',
+  'http://',
+  'https://',
+  'www.',
+]
+
+const isRealProxyNode = (
+  name: string,
+  type?: string,
+  groupNames?: Set<string>,
+): boolean => {
+  if (!name || typeof name !== 'string') return false
+  const trimmed = name.trim()
+  if (!trimmed) return false
+
+  // 1. 排除系统保留与基础组
+  const upper = trimmed.toUpperCase()
+  if (
+    upper === 'DIRECT' ||
+    upper === 'REJECT' ||
+    upper === 'GLOBAL' ||
+    upper === 'AI分组' ||
+    upper === 'COMPATIBLE'
+  ) {
+    return false
+  }
+
+  // 2. 排除策略组名称（避免把策略组当作代理节点）
+  if (groupNames && groupNames.has(trimmed)) {
+    return false
+  }
+
+  // 3. 排除非代理类型（如 Compatible, Direct, Reject 等）
+  if (type) {
+    const lowerType = type.trim().toLowerCase()
+    if (INVALID_NODE_TYPES.has(lowerType)) {
+      return false
+    }
+  }
+
+  // 4. 排除机场公告、订阅说明等伪节点
+  const lowerName = trimmed.toLowerCase()
+  for (const kw of NOTICE_KEYWORDS) {
+    if (lowerName.includes(kw)) {
+      return false
+    }
+  }
+
+  return true
+}
+
 export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
   const theme = useTheme()
   const { proxyView } = useProxiesData()
@@ -62,20 +149,17 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
   const [testList, setTestList] = useState<TestItemState[]>([])
   const [currentIndex, setCurrentIndex] = useState(0)
 
-  // 获取可测试的节点名称列表
+  // 获取可测试的真实代理节点列表
   const getCandidateNodes = useCallback(() => {
-    // 1. 优先从 proxyView.records 中取真实节点名称 (注意: key 是内部 recordId 如 c:53，n.name 才是真实节点名称)
+    const groupNames = new Set(proxyView?.groups?.map((g) => g.name) || [])
+    groupNames.add('AI分组')
+    groupNames.add('GLOBAL')
+
+    // 1. 优先从 proxyView.records 中取真实节点名称 (检查 record.type 和 record.name)
     if (proxyView?.records) {
       const names = Object.values(proxyView.records)
+        .filter((n) => isRealProxyNode(n.name, n.type, groupNames))
         .map((n) => n.name)
-        .filter(
-          (n) =>
-            Boolean(n) &&
-            n !== 'DIRECT' &&
-            n !== 'REJECT' &&
-            n !== 'GLOBAL' &&
-            n !== 'AI分组',
-        )
       const unique = Array.from(new Set(names))
       if (unique.length > 0) return unique
     }
@@ -83,37 +167,23 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
     if (allMembers && allMembers.length > 0) {
       const names = allMembers
         .map((m) => m.ref.name)
-        .filter(
-          (n) =>
-            Boolean(n) &&
-            n !== 'DIRECT' &&
-            n !== 'REJECT' &&
-            n !== 'GLOBAL' &&
-            n !== 'AI分组',
-        )
+        .filter((n) => isRealProxyNode(n, undefined, groupNames))
       const unique = Array.from(new Set(names))
       if (unique.length > 0) return unique
     }
-    // 3. 否则从所有分组收集节点名称
+    // 3. 否则从所有分组收集真实节点名称
     if (proxyView?.groups) {
       const groupNodes = proxyView.groups
         .filter((g) => g.name !== 'AI分组' && g.name !== 'GLOBAL')
         .flatMap((g) => g.members.map((m) => m.name))
-        .filter(
-          (n) =>
-            Boolean(n) &&
-            n !== 'DIRECT' &&
-            n !== 'REJECT' &&
-            n !== 'GLOBAL' &&
-            n !== 'AI分组',
-        )
+        .filter((n) => isRealProxyNode(n, undefined, groupNames))
       const unique = Array.from(new Set(groupNodes))
       if (unique.length > 0) return unique
     }
     // 4. 兜底当前组的成员
     return group.members
       .map((m) => m.name)
-      .filter((n) => n && n !== 'DIRECT' && n !== 'REJECT' && n !== 'AI分组')
+      .filter((n) => isRealProxyNode(n, undefined, groupNames))
   }, [allMembers, group.members, proxyView?.groups, proxyView?.records])
 
   // 打开 AI 测试弹窗
@@ -134,11 +204,15 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
     setOpenModal(true)
   }
 
-  // 打开 IPPure 纯净度检测弹窗 (只测 AI 分组下的节点)
+  // 打开 IPPure 纯净度检测弹窗 (只测 AI 分组下的真实节点)
   const handleOpenIpPureTest = () => {
+    const groupNames = new Set(proxyView?.groups?.map((g) => g.name) || [])
+    groupNames.add('AI分组')
+    groupNames.add('GLOBAL')
+
     const aiMembers = group.members
       .map((m) => m.name)
-      .filter((n) => n && n !== 'DIRECT' && n !== 'REJECT')
+      .filter((n) => isRealProxyNode(n, undefined, groupNames))
 
     if (aiMembers.length === 0) {
       showNotice.error('AI 分组下暂无节点，请先进行 AI 节点测试以筛选可用节点')
@@ -176,8 +250,19 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
 
       try {
         if (modalMode === 'ai') {
+          // 1. 先并发测试该节点对 ChatGPT Web 与 Google Gemini 的解锁情况
           const aiRes = await aiGroupService.checkNodeAiUnlock(nodeName)
           updatedList[i].aiResult = aiRes
+
+          // 2. 只有两个服务（ChatGPT 和 Gemini）都通过的合格节点，才去 ippure 一起测试纯净度！
+          if (aiRes.gptOk && aiRes.geminiOk) {
+            try {
+              const ipRes = await aiGroupService.checkNodeIpPure(nodeName)
+              updatedList[i].ippureResult = ipRes
+            } catch (ipErr) {
+              console.error(`IPPure 测分失败 ${nodeName}:`, ipErr)
+            }
+          }
           updatedList[i].status = 'done'
         } else {
           const ipRes = await aiGroupService.checkNodeIpPure(nodeName)
@@ -190,8 +275,8 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
       }
 
       setTestList([...updatedList])
-      // 稍微间隔，避免请求过密
-      await new Promise((r) => setTimeout(r, 200))
+      // 极小间隔让渲染帧刷新
+      await new Promise((r) => setTimeout(r, 20))
     }
 
     setIsRunning(false)
@@ -298,7 +383,7 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
             borderRadius: 1.5,
           }}
         >
-          测纯净度
+          测网络评分
         </Button>
       </Stack>
 
@@ -330,7 +415,7 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
             <Typography variant="h6" sx={{ fontWeight: 600, fontSize: '18px' }}>
               {modalMode === 'ai'
                 ? 'AI 专用节点测试 (GPT & Gemini)'
-                : 'IPPure 节点纯净度检测'}
+                : 'IPPure 网络节点评分检测'}
             </Typography>
           </Box>
           <IconButton
@@ -345,14 +430,14 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
         <DialogContent dividers sx={{ pt: 1.5 }}>
           {modalMode === 'ai' ? (
             <Alert severity="info" sx={{ mb: 2, fontSize: '13px' }}>
-              测试候选节点是否解锁 <b>ChatGPT Web</b> 与 <b>Google Gemini</b>
-              。测试完成后，支持上述两项服务的节点将<b>自动加入【AI分组】</b>
-              ，且规则会自动将 AI 流量路由至该组。
+              依次测试节点是否解锁 <b>ChatGPT Web</b> 与 <b>Google Gemini</b>。
+              <b>只有两项均通过的节点，才会一起测试 IPPure 网络评分</b>，
+              并自动加入【AI分组】，规则会自动将 AI 流量路由至该组。
             </Alert>
           ) : (
             <Alert severity="info" sx={{ mb: 2, fontSize: '13px' }}>
-              通过 <b>https://my.ippure.com/v1/info</b> 检测 <b>AI分组下节点</b>{' '}
-              的出口 IP 风险欺诈分、住宅/机房属性和归属地。
+              通过 <b>IPPure</b> 检测 <b>AI分组下节点</b> 的网络评分、出口 IP
+              与原生住宅/机房属性。
             </Alert>
           )}
 
@@ -420,42 +505,70 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                     secondary={
                       modalMode === 'ai' ? (
                         item.aiResult ? (
-                          <Box
-                            sx={{
-                              display: 'flex',
-                              gap: 1,
-                              mt: 0.25,
-                              fontSize: '11px',
-                            }}
-                          >
-                            <span>
-                              ChatGPT:{' '}
-                              <b
-                                style={{
-                                  color: item.aiResult.gptOk
-                                    ? '#2e7d32'
-                                    : '#d32f2f',
+                          <Box sx={{ mt: 0.25, fontSize: '11px' }}>
+                            <Box sx={{ display: 'flex', gap: 1 }}>
+                              <span>
+                                ChatGPT:{' '}
+                                <b
+                                  style={{
+                                    color: item.aiResult.gptOk
+                                      ? '#2e7d32'
+                                      : '#d32f2f',
+                                  }}
+                                >
+                                  {item.aiResult.gptOk
+                                    ? `成功 ${item.aiResult.gptRegion || ''}`
+                                    : item.aiResult.gptStatus}
+                                </b>
+                              </span>
+                              <span>
+                                Gemini:{' '}
+                                <b
+                                  style={{
+                                    color: item.aiResult.geminiOk
+                                      ? '#2e7d32'
+                                      : '#d32f2f',
+                                  }}
+                                >
+                                  {item.aiResult.geminiOk
+                                    ? `成功 ${item.aiResult.geminiRegion || ''}`
+                                    : item.aiResult.geminiStatus}
+                                </b>
+                              </span>
+                            </Box>
+                            {item.aiResult.qualified && item.ippureResult ? (
+                              <Box
+                                sx={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 1,
+                                  mt: 0.5,
                                 }}
                               >
-                                {item.aiResult.gptOk
-                                  ? `成功 ${item.aiResult.gptRegion || ''}`
-                                  : item.aiResult.gptStatus}
-                              </b>
-                            </span>
-                            <span>
-                              Gemini:{' '}
-                              <b
-                                style={{
-                                  color: item.aiResult.geminiOk
-                                    ? '#2e7d32'
-                                    : '#d32f2f',
-                                }}
-                              >
-                                {item.aiResult.geminiOk
-                                  ? `成功 ${item.aiResult.geminiRegion || ''}`
-                                  : item.aiResult.geminiStatus}
-                              </b>
-                            </span>
+                                <span
+                                  style={{ color: '#2e7d32', fontWeight: 600 }}
+                                >
+                                  网络评分:{' '}
+                                  {item.ippureResult.pureScore ??
+                                    100 - (item.ippureResult.fraudScore ?? 0)}
+                                  分
+                                </span>
+                                <span>
+                                  出口 IP: {item.ippureResult.ip || '-'}
+                                </span>
+                                <span
+                                  style={{
+                                    color: item.ippureResult.isResidential
+                                      ? '#4caf50'
+                                      : '#ff9800',
+                                  }}
+                                >
+                                  {item.ippureResult.isResidential
+                                    ? '原生住宅 IP'
+                                    : '机房数据中心'}
+                                </span>
+                              </Box>
+                            ) : null}
                           </Box>
                         ) : null
                       ) : item.ippureResult ? (
@@ -469,7 +582,16 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                         >
                           <span>IP: {item.ippureResult.ip}</span>
                           <span>
-                            欺诈分: <b>{item.ippureResult.fraudScore ?? '-'}</b>
+                            网络评分:{' '}
+                            <b>
+                              {item.ippureResult.pureScore ??
+                                100 - (item.ippureResult.fraudScore ?? 0)}
+                              分
+                            </b>
+                          </span>
+                          <span>
+                            欺诈风险:{' '}
+                            <b>{item.ippureResult.fraudScore ?? '-'}</b>
                           </span>
                           <span>
                             {item.ippureResult.isResidential
@@ -488,7 +610,13 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                   {item.status === 'done' && modalMode === 'ai' && (
                     <Chip
                       size="small"
-                      label={item.aiResult?.qualified ? '合格' : '不合格'}
+                      label={
+                        item.aiResult?.qualified
+                          ? item.ippureResult
+                            ? `合格 · ${item.ippureResult.pureScore ?? 100 - (item.ippureResult.fraudScore ?? 0)}分`
+                            : '合格'
+                          : '不合格'
+                      }
                       color={item.aiResult?.qualified ? 'success' : 'default'}
                       variant={item.aiResult?.qualified ? 'filled' : 'outlined'}
                       sx={{ height: 22, fontSize: '11px', fontWeight: 600 }}
@@ -497,7 +625,7 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                   {item.status === 'done' && modalMode === 'ippure' && (
                     <Chip
                       size="small"
-                      label={`纯净度 ${rating.score}`}
+                      label={`网络评分 ${rating.score}分`}
                       sx={{
                         height: 22,
                         fontSize: '11px',

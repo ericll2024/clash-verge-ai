@@ -11,12 +11,12 @@ import { useEffect, useState } from 'react'
 
 import { aiGroupService, type IpPureInfo } from '@/services/ai-group-service'
 
-interface Props {
+interface BadgeProps {
   nodeName: string
   groupName: string
 }
 
-export const AIGroupBadge = ({ nodeName, groupName }: Props) => {
+export const AIGroupBadge = ({ nodeName, groupName }: BadgeProps) => {
   const isAIGroup = groupName === 'AI分组'
 
   const [info, setInfo] = useState<IpPureInfo | undefined>(() =>
@@ -66,17 +66,17 @@ export const AIGroupBadge = ({ nodeName, groupName }: Props) => {
             variant="caption"
             sx={{ fontWeight: 'bold', display: 'block' }}
           >
-            IPPure 纯净度检测
+            IPPure 网络节点评分检测
           </Typography>
           <Typography variant="caption" color="text.secondary">
-            尚未测试，点击徽章即可测试该节点的 IP 纯净度
+            尚未测试，点击徽章即可测试该节点的网络评分与 IP 纯净度
           </Typography>
         </Box>
       )
     }
 
     const fraud = info.fraudScore ?? 0
-    const pure = info.pureScore ?? 100 - fraud
+    const pure = info.pureScore ?? Math.max(0, 100 - fraud)
     const isRes = info.isResidential
     const org = info.asOrganization ?? '-'
     const country = info.country ?? info.countryCode ?? '-'
@@ -99,7 +99,7 @@ export const AIGroupBadge = ({ nodeName, groupName }: Props) => {
               variant="subtitle2"
               sx={{ fontWeight: 600, color: rating.color }}
             >
-              IPPure 纯净度: {pure} 分
+              网络评分: {pure} 分
             </Typography>
             <Typography variant="caption" sx={{ color: 'text.secondary' }}>
               (欺诈风险分: {fraud})
@@ -224,11 +224,167 @@ export const AIGroupBadge = ({ nodeName, groupName }: Props) => {
         >
           {loading
             ? '测分中'
-            : info?.fraudScore !== undefined
-              ? `纯净度 ${rating.score}`
-              : '测纯净度'}
+            : info?.fraudScore !== undefined || info?.pureScore !== undefined
+              ? `网络评分 ${info?.pureScore ?? rating.score}分`
+              : '测网络评分'}
         </Typography>
       </Box>
     </Tooltip>
+  )
+}
+
+/**
+ * 节点下方详细信息组件（显示网络节点评分、出口IP、住宅/机房属性）
+ */
+export const AIGroupNodeSubInfo = ({
+  nodeName,
+  groupName,
+  mini = false,
+}: {
+  nodeName: string
+  groupName: string
+  mini?: boolean
+}) => {
+  const isAIGroup = groupName === 'AI分组'
+
+  const [info, setInfo] = useState<IpPureInfo | undefined>(() =>
+    isAIGroup ? aiGroupService.getCachedIpPure(nodeName) : undefined,
+  )
+
+  useEffect(() => {
+    if (!isAIGroup) return
+    const unsubscribe = aiGroupService.subscribe(() => {
+      setInfo(aiGroupService.getCachedIpPure(nodeName))
+    })
+    return unsubscribe
+  }, [nodeName, isAIGroup])
+
+  if (!isAIGroup) return null
+
+  if (
+    !info ||
+    (info.pureScore === undefined && info.fraudScore === undefined)
+  ) {
+    return (
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 0.5,
+          mt: 0.25,
+          color: 'text.secondary',
+          fontSize: '11px',
+        }}
+      >
+        <SecurityRounded sx={{ fontSize: 12, opacity: 0.5 }} />
+        <span>网络评分: 尚未测试</span>
+      </Box>
+    )
+  }
+
+  const rating = aiGroupService.getRating(info.fraudScore)
+  const isRes = info.isResidential
+  const pure = info.pureScore ?? Math.max(0, 100 - (info.fraudScore ?? 0))
+
+  if (mini) {
+    return (
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 0.5,
+          mt: 0.35,
+          fontSize: '11px',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
+        }}
+      >
+        <Box
+          sx={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            px: 0.6,
+            py: 0.1,
+            borderRadius: 0.5,
+            bgcolor: rating.bgColor,
+            color: rating.color,
+            fontWeight: 600,
+            fontSize: '10.5px',
+          }}
+        >
+          评分: {pure}分
+        </Box>
+        {isRes !== undefined && (
+          <span
+            style={{
+              fontSize: '10px',
+              fontWeight: 500,
+              color: isRes ? '#4caf50' : '#ff9800',
+            }}
+          >
+            {isRes ? '住宅' : '机房'}
+          </span>
+        )}
+      </Box>
+    )
+  }
+
+  return (
+    <Box
+      sx={{
+        display: 'flex',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: 1,
+        mt: 0.35,
+        fontSize: '12px',
+      }}
+    >
+      <Box
+        sx={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 0.5,
+          px: 0.75,
+          py: 0.15,
+          borderRadius: 0.75,
+          bgcolor: rating.bgColor,
+          border: `1px solid ${alpha(rating.color, 0.25)}`,
+          color: rating.color,
+          fontWeight: 600,
+          fontSize: '11.5px',
+        }}
+      >
+        <SecurityRounded sx={{ fontSize: 13 }} />
+        网络评分: {pure}分 · {rating.label}
+      </Box>
+
+      {info.ip && (
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+            fontFamily: 'monospace',
+            fontSize: '11px',
+          }}
+        >
+          出口 IP: {info.ip}
+        </Typography>
+      )}
+
+      {isRes !== undefined && (
+        <Typography
+          variant="caption"
+          sx={{
+            fontSize: '11px',
+            fontWeight: 500,
+            color: isRes ? '#4caf50' : '#ff9800',
+          }}
+        >
+          {isRes ? '原生住宅 IP' : '机房数据中心'}
+        </Typography>
+      )}
+    </Box>
   )
 }
