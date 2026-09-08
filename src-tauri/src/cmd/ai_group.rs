@@ -122,10 +122,17 @@ async fn test_single_ai_target(client: &Client, target: &str) -> AiSiteUnlockIte
         let res = clash_verge_media_unlock::check_media_unlock_item(client, "Gemini").await;
         let item = res.unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("Gemini", "Failed", None));
         let ok = item.status == "Yes";
+        let status = if ok {
+            "成功".to_string()
+        } else if item.status == "Failed" {
+            "异常拦截/受限".to_string()
+        } else {
+            item.status
+        };
         AiSiteUnlockItem {
             name: "Gemini (Google)".to_string(),
             ok,
-            status: if ok { "成功".to_string() } else { item.status },
+            status,
             region: item.region,
         }
     } else if lower.contains("telegram") {
@@ -329,12 +336,30 @@ async fn test_single_ai_target(client: &Client, target: &str) -> AiSiteUnlockIte
                         status: "地区受限 (403)".to_string(),
                         region: None,
                     }
-                } else if status < 500 {
-                    AiSiteUnlockItem {
-                        name: "Antigravity (Google)".to_string(),
-                        ok: true,
-                        status: "成功".to_string(),
-                        region: None,
+                } else if status == 404 || status == 200 {
+                    let gemini_resp = client.get("https://gemini.google.com").send().await;
+                    let bot_challenged = match gemini_resp {
+                        Ok(g_resp) => {
+                            let url_str = g_resp.url().as_str();
+                            url_str.contains("google.com/sorry") || g_resp.status().as_u16() == 429
+                        }
+                        Err(_) => true,
+                    };
+
+                    if bot_challenged {
+                        AiSiteUnlockItem {
+                            name: "Antigravity (Google)".to_string(),
+                            ok: false,
+                            status: "人机验证拦截".to_string(),
+                            region: None,
+                        }
+                    } else {
+                        AiSiteUnlockItem {
+                            name: "Antigravity (Google)".to_string(),
+                            ok: true,
+                            status: "成功".to_string(),
+                            region: None,
+                        }
                     }
                 } else {
                     AiSiteUnlockItem {
