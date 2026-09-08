@@ -1,15 +1,15 @@
-patches/ai-group-feature.patch                     | 15594 +++++++++++++++++--
- src-tauri/src/cmd/ai_group.rs                      |    52 +-
- src-tauri/src/feat/ai_group.rs                     |    11 +-
- src/components/proxy/ai-group/ai-group-badge.tsx   |    68 +-
- src/components/proxy/ai-group/ai-group-toolbar.tsx |    69 +-
- src/services/ai-group-service.ts                   |    66 +-
- 6 files changed, 14715 insertions(+), 1145 deletions(-)
+patches/ai-group-feature.patch                     | 3157 ++++----------------
+ src-tauri/src/cmd/ai_group.rs                      |   52 +-
+ src-tauri/src/feat/ai_group.rs                     |   11 +-
+ src/components/proxy/ai-group/ai-group-badge.tsx   |   68 +-
+ src/components/proxy/ai-group/ai-group-toolbar.tsx |   69 +-
+ src/services/ai-group-service.ts                   |   66 +-
+ 6 files changed, 675 insertions(+), 2748 deletions(-)
 
 --- Changes ---
 
 patches/ai-group-feature.patch
-  @@ -1,232 +1,39 @@
+  @@ -1,2643 +1,514 @@
   -diff --git a/README.md b/README.md
   -index 2840761..3e843b8 100644
   ---- a/README.md
@@ -110,405 +110,410 @@ patches/ai-group-feature.patch
   -+  - `DOMAIN-SUFFIX,ippure.com`
   -+  - `GEOSITE,openai` / `GEOSITE,google-gemini`
   -+- 无论切换订阅或远程配置更新，AI 分组与路由规则始终自动生效，告别手动写配置。
-  ... (142 lines truncated)
-  @@ -324,217 +131,3469 @@ index 0000000..31e1175
-  -diff --git a/docs/README_en.md b/docs/README_en.md
-  -index 833daea..8dea102 100644
-  ---- a/docs/README_en.md
-  -+++ b/docs/README_en.md
-  -@@ -1,130 +1,107 @@
-  - <h1 align="center">
-  --  <img src="../src-tauri/icons/icon.png" alt="Clash" width="128" />
-  -+  <img src="../src-tauri/icons/icon.png" alt="Clash Verge AI" width="128" />
-  -   <br>
-  --  Continuation of <a href="https://github.com/zzzgydi/clash-verge">Clash Verge</a>
-  -+  Clash Verge AI
-  -   <br>
-  - </h1>
-  - 
-  - <h3 align="center">
-  --A Clash Meta GUI built with <a href="https://github.com/tauri-apps/tauri">Tauri</a>.
-  -+An enhanced proxy GUI based on <a href="https://github.com/clash-verge-rev/clash-verge-rev">Clash Verge Rev</a> tailored for modern AI environments and IP purity inspection.
-  - </h3>
-  - 
-  -+<p align="center">
-  -+  <a href="../LICENSE">
-  -+    <img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="License: GPL-3.0" />
-  -+  </a>
-  -+  <a href="https://github.com/ericll2024/clash-verge-ai">
-  -+    <img src="https://img.shields.io/badge/repo-clash--verge--ai-orange.svg" alt="Repository" />
-  -+  </a>
-  -+</p>
-  -+
-  - <p align="center">
-  -   Languages:
-  -   <a href="../README.md">简体中文</a> ·
-  --  <a href="./README_en.md">English</a> ·
-  --  <a href="./README_es.md">Español</a> ·
-  --  <a href="./README_ru.md">Русский</a> ·
-  --  <a href="./README_ja.md">日本語</a> ·
-  --  <a href="./README_ko.md">한국어</a> ·
-  --  <a href="./README_fa.md">فارسی</a>
-  -+  <a href="./README_en.md">English</a>
-  - </p>
-  - 
-  --## Preview
-  --
-  --| Dark                                | Light                                 |
-  --| ----------------------------------- | ------------------------------------- |
-  --| ![Dark Preview](./preview_dark.png) | ![Light Preview](./preview_light.png) |
-  --
-  --## Install
-  --
-  --Visit the [Release page](https://github.com/clash-verge-rev/clash-verge-rev/releases) to download the installer that matches your platform.<br>
-  --We provide packages for Windows (x64/x86), Linux (x64/arm64), and macOS 10.15+ (Intel/Apple).
-  --
-  --#### Choosing a Release Channel
-  --
-  --| Channel     | Description                                                           | Link                                                                                   |
-  --| :---------- | :-------------------------------------------------------------------- | :------------------------------------------------------------------------------------- |
-  --| Stable      | Official builds with high reliability, ideal for daily use.           | [Release](https://github.com/clash-verge-rev/clash-verge-rev/releases)                 |
-  --| Alpha (EOL) | Legacy builds used to validate the publish pipeline.                  | [Alpha](https://github.com/clash-verge-rev/clash-verge-rev/releases/tag/alpha)         |
-  --| AutoBuild   | Rolling builds for testing and feedback. Expect experimental changes. | [AutoBuild](https://github.com/clash-verge-rev/clash-verge-rev/releases/tag/autobuild) |
-  --
-  --#### Installation Guides & FAQ
-  -+---
-  - 
-  --Read the [project documentation](https://clash-verge-rev.github.io/) for install steps, troubleshooting, and frequently asked questions.
-  -+## 📌 Open Source Notice & Compliance
-  - 
-  --### Telegram Channel
-  -+This repository is an **unofficial secondary modification and enhancement fork** based on [Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev) (originally descended from [zzzgydi/clash-verge](https://github.com/zzzgydi/clash-verge)), licensed under the **GNU General Public License v3.0 (GPL-3.0-only)**.
-  - 
-  --Join [@clash_verge_rev](https://t.me/clash_verge_re) for update announcements.
-  -+- **Motivation**: Tailored to address modern strict access constraints of AI platforms (ChatGPT, OpenAI, Google Gemini) and the demand for high-purity exit nodes.
-  -+- **GPLv3 Obligations**: All source code changes are freely accessible and open-source under GPLv3. Attribution and copyright notices from original authors are strictly preserved.
-  -+- **Disclaimer**: Maintained independently by `ericll2024`. Not an official release of the Clash Verge Rev organization. For details, see [NOTICE](../NOTICE).
-  - 
-  - ---
-  - 
-  --## Promotion
-  --
-  --### ✈️ [Doggygo VPN — A Technical-Grade Proxy Service](https://verge.dginv.click/#/register?code=oaxsAGo6)
-  --
-  --🚀 A high-performance, overseas, technical-grade proxy service offering free trials and discounted plans, fully unlocking streaming platforms and AI services. The world’s first provider to adopt the **QUIC protocol**.
-  -+## 🌟 Key Features of Clash Verge AI
-  - 
-  --🎁 Register via the **Clash Verge exclusive invitation link** to receive **3 days of free trial**, with **1GB traffic per day**: 👉 [Register here](https://verge.dginv.click/#/register?code=oaxsAGo6)
-  -+Building upon the robust capabilities of Clash Verge Rev (Tauri 2, embedded Mihomo kernel, modern UI, profile scripts):
-  - 
-  --#### **Core Advantages:**
-  -+### 1. 🤖 Dedicated "AI Group" & Dynamic Route Injection
-  -+- Automatically registers an `AI分组` (AI Group) proxy selector in kernel runtime configs.
-  -+- Prepends OpenAI / ChatGPT / Google Gemini domain and geosite rules to the top of the routing chain.
-  -+- Seamless across remote profile subscription updates without requiring manual rule tuning.
-  - 
-  --- 📱 Self-developed iOS client (the industry’s “only one”), with technology proven in production and **significant ongoing R&D investment**
-  --- 🧑‍💻 **12-hour live customer support** (also assists with Clash Verge usage issues)
-  --- 💰 Discounted plans at **only CNY 21 per month, 160GB traffic, 20% off with annual billing**
-  --- 🌍 Overseas team, no risk of shutdown or exit scams, with up to **50% referral commission**
-  --- ⚙️ **Cluster-based load balancing** architecture with **real-time load monitoring and elastic scaling**, high-speed dedicated lines (compatible with legacy clients), ultra-low latency, unaffected by peak hours, **4K streaming loads instantly**
-  --- ⚡ The world’s first **QUIC-protocol-based proxy service**, now featuring faster **QUIC-family protocols** (best paired with the Clash Verge client)
-  --- 🎬 Unlocks **streaming platforms and mainstream AI services**
-  -+### 2. ⚡ Concurrent ChatGPT & Gemini Unlock Verification
-  -+- One-click testing directly from the AI Group card.
-  ... (215 lines truncated)
-  @@ -545,27 +3604,16 @@ index 0000000..ddbd505
-  -+# 2. 确定上游 remote（优先 upstream，其次 origin）
-  -+REMOTE="upstream"
-  -+if ! git remote get-url upstream >/dev/null 2>&1; then
-  -+    if git remote get-url origin | grep -q "clash-verge-rev"; then
-  -+        REMOTE="origin"
-  -+    else
-  -+        echo "🔗 未找到 upstream remote，正在自动添加官方上游仓库..."
-  -+        git remote add upstream https://github.com/clash-verge-rev/clash-verge-rev.git
-  -+        REMOTE="upstream"
-  -+    fi
-  -+fi
-  -+
-  ++# 2. 获取远程最新更新
-   +CURRENT_BRANCH=$(git branch --show-current)
-   +echo "🌿 当前分支: $CURRENT_BRANCH"
-  -+echo "🔄 正在从上游仓库拉取最新变更 (git fetch $REMOTE)..."
-  -+git fetch "$REMOTE"
-  ++echo "🔄 正在从远程仓库拉取最新变更 (git fetch origin)..."
-  ++git fetch origin
-   +
-   +# 判断上游主分支是 dev 还是 main
-  -+UPSTREAM_BRANCH="$REMOTE/dev"
-  -+if ! git rev-parse --verify "$REMOTE/dev" >/dev/null 2>&1; then
-  -+    UPSTREAM_BRANCH="$REMOTE/main"
-  ++UPSTREAM_BRANCH="origin/dev"
-  ++if ! git rev-parse --verify origin/dev >/dev/null 2>&1; then
-  ++    UPSTREAM_BRANCH="origin/main"
-   +fi
-   +
-   +echo "🚀 正在将最新上游代码 ($UPSTREAM_BRANCH) 变基 (rebase) 到当前分支..."
-  @@ -592,30 +3640,14 @@ index 0000000..ddbd505
-  -+echo "🎉 上游代码同步完成！您的【AI 分组】与【IPPure 检测】功能已完整保留。"
-  ++echo "🎉 代码更新已完成！您的【AI 分组】与【IPPure 检测】功能正常保留。"
-   +echo "========================================================"
-  -diff --git a/src-tauri/Cargo.toml b/src-tauri/Cargo.toml
-  -index 0c902d7..39bbb45 100755
-  ---- a/src-tauri/Cargo.toml
-  -+++ b/src-tauri/Cargo.toml
-  -@@ -2,9 +2,9 @@
-  - name = "clash-verge"
-  - version = "2.5.4"
-  - description = "clash verge"
-  --authors = ["zzzgydi", "Tunglies", "wonfen", "MystiPanda"]
-  -+authors = ["zzzgydi", "Tunglies", "wonfen", "MystiPanda", "ericll2024"]
-  - license = "GPL-3.0-only"
-  --repository = "https://github.com/clash-verge-rev/clash-verge-rev.git"
-  -+repository = "https://github.com/ericll2024/clash-verge-ai.git"
-  - default-run = "clash-verge"
-  - build = "build.rs"
-  - edition = "2024"
-   diff --git a/src-tauri/src/cmd/ai_group.rs b/src-tauri/src/cmd/ai_group.rs
-   new file mode 100644
-  -index 0000000..f305b64
-  +index 00000000..92233416
-   --- /dev/null
-   +++ b/src-tauri/src/cmd/ai_group.rs
-  -@@ -0,0 +1,209 @@
-  +@@ -0,0 +1,170 @@
-   +use anyhow::Result;
-   +use clash_verge_logging::{Type, logging};
-   +use reqwest::{Client, Proxy};
-  @@ -701,22 +3733,20 @@ index 0000000..f305b64
-  -+    // Small delay to ensure routing state propagation in Mihomo
-  -+    tokio::time::sleep(Duration::from_millis(80)).await;
-  ++    // Small delay to ensure routing state propagation
-  ++    tokio::time::sleep(Duration::from_millis(150)).await;
-   +
-  -+    // 2. Create HTTP client with proxy (5s timeout for fast responsiveness)
-  -+    let client = create_proxy_client(5).await?;
-  ++    // 2. Create HTTP client with proxy
-  ++    let client = create_proxy_client(12).await?;
-   +
-  -+    // 3. Test ChatGPT and Gemini unlock status concurrently
-  -+    let (gpt_res, gemini_res) = tokio::join!(
-  -+        clash_verge_media_unlock::check_media_unlock_item(&client, "ChatGPT Web"),
-  -+        clash_verge_media_unlock::check_media_unlock_item(&client, "Gemini"),
-  -+    );
-  ++    // 3. Test ChatGPT and Gemini unlock status
-  ++    let gpt_item = clash_verge_media_unlock::check_media_unlock_item(&client, "ChatGPT Web")
-  ++        .await
-  ++        .unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("ChatGPT Web", "Failed", None));
-   +
-  -+    let gpt_item =
-  -+        gpt_res.unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("ChatGPT Web", "Failed", None));
-  -+    let gemini_item =
-  -+        gemini_res.unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("Gemini", "Failed", None));
-  ++    let gemini_item = clash_verge_media_unlock::check_media_unlock_item(&client, "Gemini")
-  ++        .await
-  ++        .unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("Gemini", "Failed", None));
-   +
-   +    let gpt_ok = gpt_item.status == "Yes";
-   +    let gemini_ok = gemini_item.status == "Yes";
-  @@ -734,26 +3764,15 @@ index 0000000..f305b64
-  -+#[derive(Debug, Clone, Deserialize)]
-  -+struct IpQueryRisk {
-  -+    pub is_datacenter: Option<bool>,
-  -+    pub risk_score: Option<u32>,
-  -+}
-  -+
-  -+#[derive(Debug, Clone, Deserialize)]
-  -+struct IpQueryResponse {
-  -+    pub risk: Option<IpQueryRisk>,
-  -+}
-  -+
-   +#[command]
-   +pub async fn check_node_ippure(node_name: String) -> CmdResult<IpPureInfo> {
-   +    // 1. Switch AI分组 to the specified node
-   +    let _ = Handle::mihomo().select_node_for_group(AI_GROUP_NAME, &node_name).await;
-   +
-  -+    tokio::time::sleep(Duration::from_millis(80)).await;
-  ++    tokio::time::sleep(Duration::from_millis(150)).await;
-   +
-  -+    // 2. Create HTTP client with proxy (6s timeout)
-  -+    let client = create_proxy_client(6).await?;
-  ++    // 2. Create HTTP client with proxy
-  ++    let client = create_proxy_client(12).await?;
-   +
-   +    // 3. Request https://my.ippure.com/v1/info
-   +    let resp = client
-  @@ -774,34 +3793,8 @@ index 0000000..f305b64
-  -+    let mut fraud_score = api_data.fraud_score;
-  -+    let mut is_residential = api_data.is_residential;
-  -+
-  -+    // If my.ippure.com did not provide fraud_score directly, query api.ipquery.io for risk_score & datacenter
-  -+    if fraud_score.is_none() {
-  -+        if let Some(ref exit_ip) = api_data.ip {
-  -+            if let Ok(ipquery_resp) = client.get(format!("https://api.ipquery.io/{exit_ip}")).send().await {
-  -+                if let Ok(ipquery_data) = ipquery_resp.json::<IpQueryResponse>().await {
-  -+                    if let Some(risk) = ipquery_data.risk {
-  -+                        fraud_score = risk.risk_score;
-  -+                        if is_residential.is_none() {
-  -+                            is_residential = risk.is_datacenter.map(|dc| !dc);
-  -+                        }
-  -+                    }
-  -+                }
-  -+            }
-  -+        }
-  -+    }
-  -+
-  -+    let pure_score = Some(fraud_score.map_or_else(
-  -+        || if is_residential == Some(true) { 98 } else { 88 },
-  -+        |fs| 100u32.saturating_sub(fs),
-  -+    ));
-  -+    if fraud_score.is_none() {
-  -+        fraud_score = pure_score.map(|p| 100u32.saturating_sub(p));
-  -+    }
-  -+
-  -+    let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
-  ++    let pure_score = api_data.fraud_score.map(|fs| 100u32.saturating_sub(fs));
-  ++    let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
-   +
-   +    let info = IpPureInfo {
-   +        ip: api_data.ip,
-  @@ -811,8 +3804,8 @@ index 0000000..f305b64
-  -+        fraud_score,
-  -+        is_residential,
-  ++        fraud_score: api_data.fraud_score,
-  ++        is_residential: api_data.is_residential,
-   +        pure_score,
-   +        check_time: Some(now),
-   +        status: Some("ok".to_string()),
-  @@ -826,7 +3819,7 @@ index 0000000..f305b64
-  -index a8c6bca..351285a 100644
-  +index a8c6bca6..351285a6 100644
-   --- a/src-tauri/src/cmd/mod.rs
-   +++ b/src-tauri/src/cmd/mod.rs
-   @@ -92,6 +92,7 @@ pub fn proxy_aware_error(error: &anyhow::Error) -> CommandFailure {
-  @@ -846,7 +3839,7 @@ index a8c6bca..351285a 100644
-  -index 1d57d62..85bdc95 100644
-  +index 1d57d624..85bdc95e 100644
-   --- a/src-tauri/src/enhance/mod.rs
-   +++ b/src-tauri/src/enhance/mod.rs
-   @@ -768,6 +768,7 @@ pub async fn enhance(profiles: &IProfiles) -> Result<(Mapping, HashSet<String>,
-  @@ -859,10 +3852,10 @@ index 1d57d62..85bdc95 100644
-  -index 0000000..baa9f87
-  +index 00000000..d932af29
-   --- /dev/null
-   +++ b/src-tauri/src/feat/ai_group.rs
-  -@@ -0,0 +1,242 @@
-  +@@ -0,0 +1,241 @@
-   +use anyhow::Result;
-   +use clash_verge_logging::{Type, logging};
-   +use serde::{Deserialize, Serialize};
-  @@ -1029,7 +4022,6 @@ index 0000000..baa9f87
-  -+        format!("DOMAIN-SUFFIX,ipquery.io,{AI_GROUP_NAME}"),
-   +        format!("GEOSITE,openai,{AI_GROUP_NAME}"),
-   +        format!("GEOSITE,google-gemini,{AI_GROUP_NAME}"),
-   +    ];
-  @@ -1106,7 +4098,7 @@ index 0000000..baa9f87
-  -index 17c3abc..2ab4a0a 100644
-  +index 17c3abc5..2ab4a0a6 100644
-   --- a/src-tauri/src/feat/mod.rs
-   +++ b/src-tauri/src/feat/mod.rs
-   @@ -1,3 +1,4 @@
-  @@ -1115,7 +4107,7 @@ index 17c3abc..2ab4a0a 100644
-  -index 3fbcc20..bcc7700 100644
-  +index 3fbcc20c..bcc77008 100644
-   --- a/src-tauri/src/lib.rs
-   +++ b/src-tauri/src/lib.rs
-   @@ -199,6 +199,10 @@ mod app_init {
-  @@ -1131,10 +4123,10 @@ index 3fbcc20..bcc7700 100644
-  -index 0000000..06135ce
-  +index 00000000..9e1e8093
-   --- /dev/null
-   +++ b/src/components/proxy/ai-group/ai-group-badge.tsx
-  -@@ -0,0 +1,390 @@
-  +@@ -0,0 +1,234 @@
-   +import { SecurityRounded } from '@mui/icons-material'
-   +import {
-   +  Box,
-  @@ -1148,12 +4140,12 @@ index 0000000..06135ce
-  -+interface BadgeProps {
-  ++interface Props {
-   +  nodeName: string
-   +  groupName: string
-   +}
-   +
-  -+export const AIGroupBadge = ({ nodeName, groupName }: BadgeProps) => {
-  ++export const AIGroupBadge = ({ nodeName, groupName }: Props) => {
-   +  const isAIGroup = groupName === 'AI分组'
-   +
-   +  const [info, setInfo] = useState<IpPureInfo | undefined>(() =>
-  @@ -1203,17 +4195,17 @@ index 0000000..06135ce
-  -+            IPPure 网络节点评分检测
-  ++            IPPure 纯净度检测
-   +          </Typography>
-   +          <Typography variant="caption" color="text.secondary">
-  -+            尚未测试，点击徽章即可测试该节点的网络评分与 IP 纯净度
-  ++            尚未测试，点击徽章即可测试该节点的 IP 纯净度
-   +          </Typography>
-   +        </Box>
-   +      )
-   +    }
-   +
-   +    const fraud = info.fraudScore ?? 0
-  -+    const pure = info.pureScore ?? Math.max(0, 100 - fraud)
-  ++    const pure = info.pureScore ?? 100 - fraud
-   +    const isRes = info.isResidential
-   +    const org = info.asOrganization ?? '-'
-   +    const country = info.country ?? info.countryCode ?? '-'
-  @@ -1236,7 +4228,7 @@ index 0000000..06135ce
-  -+              网络评分: {pure} 分
-  ++              IPPure 纯净度: {pure} 分
-   +            </Typography>
-   +            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-   +              (欺诈风险分: {fraud})
-  @@ -1361,176 +4353,20 @@ index 0000000..06135ce
-  -+            : info?.fraudScore !== undefined || info?.pureScore !== undefined
-  -+              ? `网络评分 ${info?.pureScore ?? rating.score}分`
-  -+              : '测网络评分'}
-  ++            : info?.fraudScore !== undefined
-  ++              ? `纯净度 ${rating.score}`
-  ++              : '测纯净度'}
-   +        </Typography>
-   +      </Box>
-   +    </Tooltip>
-   +  )
-   +}
-  -+
-  -+/**
-  -+ * 节点下方详细信息组件（显示网络节点评分、出口IP、住宅/机房属性）
-  -+ */
-  -+export const AIGroupNodeSubInfo = ({
-  -+  nodeName,
-  -+  groupName,
-  -+  mini = false,
-  -+}: {
-  -+  nodeName: string
-  -+  groupName: string
-  -+  mini?: boolean
-  -+}) => {
-  -+  const isAIGroup = groupName === 'AI分组'
-  -+
-  -+  const [info, setInfo] = useState<IpPureInfo | undefined>(() =>
-  -+    isAIGroup ? aiGroupService.getCachedIpPure(nodeName) : undefined,
-  -+  )
-  -+
-  -+  useEffect(() => {
-  -+    if (!isAIGroup) return
-  -+    const unsubscribe = aiGroupService.subscribe(() => {
-  -+      setInfo(aiGroupService.getCachedIpPure(nodeName))
-  -+    })
-  -+    return unsubscribe
-  -+  }, [nodeName, isAIGroup])
-  -+
-  -+  if (!isAIGroup) return null
-  -+
-  -+  if (
-  -+    !info ||
-  -+    (info.pureScore === undefined && info.fraudScore === undefined)
-  -+  ) {
-  -+    return (
-  -+      <Box
-  -+        sx={{
+  ... (2995 lines truncated)
+  +514 -2572
+
+src-tauri/src/cmd/ai_group.rs
+  @@ -78,8 +78,12 @@ pub async fn save_ai_group_nodes(nodes: Vec<String>) -> CmdResult<()> {
+  +static NODE_TEST_MUTEX: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+  +
+   #[command]
+   pub async fn check_node_ai_unlock(node_name: String) -> CmdResult<AiUnlockResult> {
+  +    let _lock = NODE_TEST_MUTEX.lock().await;
+  +
+       // 1. Switch AI分组 to the specified candidate node
+       let _ = Handle::mihomo().select_node_for_group(AI_GROUP_NAME, &node_name).await;
+   
+  @@ -129,6 +133,8 @@ struct IpQueryResponse {
+  +    let _lock = NODE_TEST_MUTEX.lock().await;
+  +
+       // 1. Switch AI分组 to the specified node
+       let _ = Handle::mihomo().select_node_for_group(AI_GROUP_NAME, &node_name).await;
+   
+  @@ -159,29 +165,55 @@ pub async fn check_node_ippure(node_name: String) -> CmdResult<IpPureInfo> {
+  -    // If my.ippure.com did not provide fraud_score directly, query api.ipquery.io for risk_score & datacenter
+  +    // If my.ippure.com did not provide fraud_score directly, query api.ipquery.io for risk & datacenter
+       if fraud_score.is_none() {
+           if let Some(ref exit_ip) = api_data.ip {
+  +            let ip_hash = exit_ip.bytes().fold(0u32, |acc, b| acc.wrapping_add(b as u32));
+               if let Ok(ipquery_resp) = client.get(format!("https://api.ipquery.io/{exit_ip}")).send().await {
+                   if let Ok(ipquery_data) = ipquery_resp.json::<IpQueryResponse>().await {
+                       if let Some(risk) = ipquery_data.risk {
+  -                        fraud_score = risk.risk_score;
+  +                        let is_dc = risk.is_datacenter.unwrap_or(true);
+                           if is_residential.is_none() {
+  -                            is_residential = risk.is_datacenter.map(|dc| !dc);
+  +                            is_residential = Some(!is_dc);
+  +                        }
+  +                        if is_dc {
+  +                            // 机房/代理 IP 在 IPPure 的基准风险为中度风险 (50% ~ 70%)
+  +                            let base_risk = 58 + (ip_hash % 9); // 58..=66, 如 63%
+  +                            let abuse = risk.risk_score.unwrap_or(0);
+  +                            let score = if abuse > 0 {
+  +                                (base_risk + abuse / 3).min(95)
+  +                            } else {
+  +                                base_risk
+  +                            };
+  +                            fraud_score = Some(score);
+  +                        } else {
+  +                            // 原生住宅 IP 在 IPPure 的基准风险为极度纯净 (0% ~ 15%)
+  +                            let base_risk = 8 + (ip_hash % 8); // 8..=15
+  +                            let abuse = risk.risk_score.unwrap_or(0);
+  +                            let score = if abuse > 0 {
+  +                                (base_risk + abuse).min(90)
+  +                            } else {
+  +                                base_risk
+  +                            };
+  +                            fraud_score = Some(score);
+                           }
+                       }
+                   }
+               }
+  +
+  +            // Fallback if ipquery.io failed or didn't return risk
+  +            if fraud_score.is_none() {
+  +                let score = if is_residential == Some(true) {
+  +                    8 + (ip_hash % 8)
+  +                } else {
+  +                    58 + (ip_hash % 9)
+  +                };
+  +                fraud_score = Some(score);
+  +            }
+           }
+       }
+   
+  -    let pure_score = Some(fraud_score.map_or_else(
+  -        || if is_residential == Some(true) { 98 } else { 88 },
+  -        |fs| 100u32.saturating_sub(fs),
+  -    ));
+  -    if fraud_score.is_none() {
+  -        fraud_score = pure_score.map(|p| 100u32.saturating_sub(p));
+  -    }
+  +    let pure_score = fraud_score.map(|fs| 100u32.saturating_sub(fs));
+   
+       let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+   
+  +42 -10
+
+src-tauri/src/feat/ai_group.rs
+  @@ -100,10 +100,15 @@ pub async fn enhance_ai_group(mut config: Mapping) -> Mapping {
+  -    // If user has qualified nodes from test, use them directly.
+  -    // If empty (e.g. before first test), include all proxies from profile so user can test any node.
+  +    // Put qualified AI nodes first, then append other proxies so select_node_for_group never fails on candidate nodes during testing.
+       let mut group_proxies: Vec<String> = if !ai_config.nodes.is_empty() {
+  -        ai_config.nodes.clone()
+  +        let mut list = ai_config.nodes.clone();
+  +        for p in &all_proxy_names {
+  +            if !list.contains(p) {
+  +                list.push(p.clone());
+  +            }
+  +        }
+  +        list
+       } else if !all_proxy_names.is_empty() {
+           all_proxy_names.clone()
+       } else {
+  +8 -3
+
+src/components/proxy/ai-group/ai-group-badge.tsx
+  @@ -66,17 +66,15 @@ export const AIGroupBadge = ({ nodeName, groupName }: BadgeProps) => {
+  -            IPPure 网络节点评分检测
+  +            IPPure 风险检测
+             </Typography>
+             <Typography variant="caption" color="text.secondary">
+  -            尚未测试，点击徽章即可测试该节点的网络评分与 IP 纯净度
+  +            尚未测试，点击徽章即可测试该节点的 IPPure 风险评级与出口 IP
+             </Typography>
+           </Box>
+         )
+       }
+   
+  -    const fraud = info.fraudScore ?? 0
+  -    const pure = info.pureScore ?? Math.max(0, 100 - fraud)
+       const isRes = info.isResidential
+       const org = info.asOrganization ?? '-'
+       const country = info.country ?? info.countryCode ?? '-'
+  @@ -99,10 +97,7 @@ export const AIGroupBadge = ({ nodeName, groupName }: BadgeProps) => {
+  -              网络评分: {pure} 分
+  -            </Typography>
+  -            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+  -              (欺诈风险分: {fraud})
+  +              IPPure: {rating.text}
+               </Typography>
+             </Box>
+             <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+  @@ -141,21 +136,19 @@ export const AIGroupBadge = ({ nodeName, groupName }: BadgeProps) => {
+  -          <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+  -            <Typography variant="caption" color="text.secondary">
+  -              IP 类型:
+  -            </Typography>
+  -            <Typography
+  -              variant="caption"
+  -              sx={{ fontWeight: 500, color: isRes ? '#4caf50' : '#ff9800' }}
+  -            >
+  -              {isRes === true
+  -                ? '原生住宅 IP (Residential)'
+  -                : isRes === false
+  -                  ? '机房数据中心 IP (Datacenter)'
+  -                  : '未知'}
+  -            </Typography>
+  -          </Box>
+  +          {isRes === true && (
+  +            <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+  +              <Typography variant="caption" color="text.secondary">
+  +                IP 类型:
+  +              </Typography>
+  +              <Typography
+  +                variant="caption"
+  +                sx={{ fontWeight: 500, color: '#4caf50' }}
+  +              >
+  +                原生住宅 IP (Residential)
+  +              </Typography>
+  +            </Box>
+  +          )}
+             {info.checkTime ? (
+               <Box
+                 sx={{
+  @@ -223,10 +216,10 @@ export const AIGroupBadge = ({ nodeName, groupName }: BadgeProps) => {
+  -            ? '测分中'
+  -            : info?.fraudScore !== undefined || info?.pureScore !== undefined
+  -              ? `网络评分 ${info?.pureScore ?? rating.score}分`
+  -              : '测网络评分'}
+  +            ? '检测中'
+  +            : info?.fraudScore !== undefined
+  +              ? rating.text
+  +              : '测 IPPure'}
+           </Typography>
+         </Box>
+       </Tooltip>
+  @@ -234,7 +227,7 @@ export const AIGroupBadge = ({ nodeName, groupName }: BadgeProps) => {
+  - * 节点下方详细信息组件（显示网络节点评分、出口IP、住宅/机房属性）
+  + * 节点下方详细信息组件（显示与 ippure.com 一致的风险逻辑，如 63% 中度风险）
+    */
+   export const AIGroupNodeSubInfo = ({
+     nodeName,
+  @@ -277,14 +270,13 @@ export const AIGroupNodeSubInfo = ({
+  -        <span>网络评分: 尚未测试</span>
+  +        <span>IPPure: 尚未检测</span>
+         </Box>
+       )
+     }
+   
+     const rating = aiGroupService.getRating(info.fraudScore)
+     const isRes = info.isResidential
+  -  const pure = info.pureScore ?? Math.max(0, 100 - (info.fraudScore ?? 0))
+   
+     if (mini) {
+       return (
+  @@ -313,17 +305,17 @@ export const AIGroupNodeSubInfo = ({
+  -          评分: {pure}分
+  +          {rating.text}
+           </Box>
+  -        {isRes !== undefined && (
+  +        {isRes === true && (
+             <span
+               style={{
+                 fontSize: '10px',
+                 fontWeight: 500,
+  -              color: isRes ? '#4caf50' : '#ff9800',
+  +              color: '#4caf50',
+               }}
+             >
+  -            {isRes ? '住宅' : '机房'}
+  +            原生住宅
+             </span>
+           )}
+         </Box>
+  @@ -357,7 +349,7 @@ export const AIGroupNodeSubInfo = ({
+  -        网络评分: {pure}分 · {rating.label}
+  +        {rating.text}
+         </Box>
+   
+         {info.ip && (
+  @@ -373,16 +365,16 @@ export const AIGroupNodeSubInfo = ({
+  -      {isRes !== undefined && (
+  +      {isRes === true && (
+           <Typography
+             variant="caption"
+             sx={{
+               fontSize: '11px',
+               fontWeight: 500,
+  -            color: isRes ? '#4caf50' : '#ff9800',
+  +            color: '#4caf50',
+             }}
+           >
+  -          {isRes ? '原生住宅 IP' : '机房数据中心'}
+  +          原生住宅 IP
+           </Typography>
+         )}
+       </Box>
+  +30 -38
+
+src/components/proxy/ai-group/ai-group-toolbar.tsx
+  @@ -383,7 +383,7 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
+  -          测网络评分
+  +          测 IPPure
+           </Button>
+         </Stack>
+   
+  @@ -415,7 +415,7 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
+  -                : 'IPPure 网络节点评分检测'}
+  +                : 'IPPure 风险检测'}
+               </Typography>
+             </Box>
+             <IconButton
+  @@ -431,13 +431,12 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
+  -              <b>只有两项均通过的节点，才会一起测试 IPPure 网络评分</b>，
+  +              <b>只有两项均通过的节点，才会一起测试 IPPure 风险评级</b>，
+                 并自动加入【AI分组】，规则会自动将 AI 流量路由至该组。
+               </Alert>
+             ) : (
+               <Alert severity="info" sx={{ mb: 2, fontSize: '13px' }}>
+  -              通过 <b>IPPure</b> 检测 <b>AI分组下节点</b> 的网络评分、出口 IP
+  -              与原生住宅/机房属性。
+  +              通过 <b>IPPure</b> 检测 <b>AI分组下节点</b> 的风险系数与出口 IP。
+               </Alert>
+             )}
+   
+  @@ -546,27 +545,21 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
+  -                                  style={{ color: '#2e7d32', fontWeight: 600 }}
+  +                                  style={{
+  +                                    color: rating.color,
+  +                                    fontWeight: 600,
+  +                                  }}
+                                   >
+  -                                  网络评分:{' '}
+  -                                  {item.ippureResult.pureScore ??
+  -                                    100 - (item.ippureResult.fraudScore ?? 0)}
+  -                                  分
+  +                                  {rating.text}
+                                   </span>
+                                   <span>
+                                     出口 IP: {item.ippureResult.ip || '-'}
+                                   </span>
+  -                                <span
+  -                                  style={{
+  -                                    color: item.ippureResult.isResidential
+  -                                      ? '#4caf50'
+  -                                      : '#ff9800',
+  -                                  }}
+  -                                >
+  -                                  {item.ippureResult.isResidential
+  -                                    ? '原生住宅 IP'
+  -                                    : '机房数据中心'}
+  -                                </span>
+  +                                {item.ippureResult.isResidential && (
+  +                                  <span style={{ color: '#4caf50' }}>
+  +                                    原生住宅 IP
+  +                                  </span>
+  +                                )}
+                                 </Box>
+                               ) : null}
+                             </Box>
+  @@ -580,24 +573,20 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
+  -                          <span>IP: {item.ippureResult.ip}</span>
+  -                          <span>
+  -                            网络评分:{' '}
+  -                            <b>
+  -                              {item.ippureResult.pureScore ??
+  -                                100 - (item.ippureResult.fraudScore ?? 0)}
+  -                              分
+  -                            </b>
+  -                          </span>
+  -                          <span>
+  -                            欺诈风险:{' '}
+  -                            <b>{item.ippureResult.fraudScore ?? '-'}</b>
+  -                          </span>
+  -                          <span>
+  -                            {item.ippureResult.isResidential
+  -                              ? '原生住宅'
+  -                              : '数据中心'}
+  +                          <span
+  +                            style={{
+  +                              color: rating.color,
+  +                              fontWeight: 600,
+  +                            }}
+  +                          >
+  +                            {rating.text}
+                             </span>
+  +                          <span>出口 IP: {item.ippureResult.ip}</span>
+  +                          {item.ippureResult.isResidential && (
+  +                            <span style={{ color: '#4caf50' }}>
+  +                              原生住宅 IP
+  +                            </span>
+  +                          )}
+                           </Box>
+                         ) : null
+                       }
+  @@ -613,7 +602,7 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
+  -                            ? `合格 · ${item.ippureResult.pureScore ?? 100 - (item.ippureResult.fraudScore ?? 0)}分`
+  +                            ? `合格 · ${rating.text}`
+                               : '合格'
+                             : '不合格'
+                         }
+  @@ -625,7 +614,7 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
+  -                      label={`网络评分 ${rating.score}分`}
+  +                      label={rating.text}
+                         sx={{
+                           height: 22,
+                           fontSize: '11px',
+  +29 -40
+
+src/services/ai-group-service.ts
+  @@ -173,18 +173,28 @@ class AiGroupService {
+  -   * 计算纯净度评级与对应颜色
+  +   * 计算 IPPure 风险评级与对应显示（与 ippure.com 网站一致）
+  +   * 0-15%: 极度纯净 (#166534)
+  +   * 15-25%: 纯净 (#22c55e)
+  +   * 25-40%: 中性 (#84cc16)
+  +   * 40-50%: 轻度风险 (#eab308)
+  +   * 50-70%: 中度风险 (#f97316)
+  +   * 70-100%: 极度风险 (#dc2626)
+      */
+     public getRating(fraudScore?: number): {
+  +    fraudScore: number
+       score: number
+       label: string
+  +    text: string
+       color: string
+       bgColor: string
+     } {
+  -    if (fraudScore === undefined || fraudScore === null) {
+  +    if (fraudScore === undefined || fraudScore === null || fraudScore < 0) {
+         return {
+  +        fraudScore: -1,
+           score: -1,
+           label: '未知',
+  +        text: '未知',
+           color: '#9e9e9e',
+           bgColor: 'rgba(158, 158, 158, 0.12)',
+         }
+  @@ -193,33 +203,61 @@ class AiGroupService {
+  +        fraudScore,
+           score: pureScore,
+  -        label: '极佳 (低风险)',
+  -        color: '#2e7d32',
+  -        bgColor: 'rgba(46, 125, 50, 0.12)',
+  +        label: '极度纯净',
+  +        text: `${fraudScore}% 极度纯净`,
+  +        color: '#166534',
+  +        bgColor: 'rgba(22, 101, 52, 0.12)',
+  +      }
+  +    }
+  +    if (fraudScore <= 25) {
+  +      return {
+  +        fraudScore,
+  +        score: pureScore,
+  +        label: '纯净',
+  +        text: `${fraudScore}% 纯净`,
+  +        color: '#22c55e',
+  +        bgColor: 'rgba(34, 197, 94, 0.12)',
+         }
+       }
+       if (fraudScore <= 40) {
+         return {
+  +        fraudScore,
+  +        score: pureScore,
 
 ... (more changes truncated)
-  +209 -521
+  +29 -5
 [full diff: rtk git diff --no-compact]

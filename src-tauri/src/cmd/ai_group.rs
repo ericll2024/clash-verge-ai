@@ -13,15 +13,28 @@ use crate::{
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct AiSiteUnlockItem {
+    pub name: String,
+    pub ok: bool,
+    pub status: String,
+    pub region: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AiUnlockResult {
     pub node_name: String,
+    pub items: Vec<AiSiteUnlockItem>,
+    pub total_tested: usize,
+    pub total_passed: usize,
+    pub status_text: String,
+    pub qualified: bool,
     pub gpt_ok: bool,
     pub gpt_status: String,
     pub gpt_region: Option<String>,
     pub gemini_ok: bool,
     pub gemini_status: String,
     pub gemini_region: Option<String>,
-    pub qualified: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -80,8 +93,77 @@ pub async fn save_ai_group_nodes(nodes: Vec<String>) -> CmdResult<()> {
 
 static NODE_TEST_MUTEX: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+async fn test_single_ai_target(client: &Client, target: &str) -> AiSiteUnlockItem {
+    let lower = target.trim().to_lowercase();
+    if lower == "chatgpt" || lower == "chatgpt web" {
+        let res = clash_verge_media_unlock::check_media_unlock_item(client, "ChatGPT Web").await;
+        let item = res.unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("ChatGPT Web", "Failed", None));
+        let ok = item.status == "Yes";
+        AiSiteUnlockItem {
+            name: "ChatGPT".to_string(),
+            ok,
+            status: if ok { "成功".to_string() } else { item.status },
+            region: item.region,
+        }
+    } else if lower == "claude" {
+        let res = clash_verge_media_unlock::check_media_unlock_item(client, "Claude").await;
+        let item = res.unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("Claude", "Failed", None));
+        let ok = item.status == "Yes";
+        AiSiteUnlockItem {
+            name: "Claude".to_string(),
+            ok,
+            status: if ok { "成功".to_string() } else { item.status },
+            region: item.region,
+        }
+    } else if lower == "gemini" {
+        let res = clash_verge_media_unlock::check_media_unlock_item(client, "Gemini").await;
+        let item = res.unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("Gemini", "Failed", None));
+        let ok = item.status == "Yes";
+        AiSiteUnlockItem {
+            name: "Gemini".to_string(),
+            ok,
+            status: if ok { "成功".to_string() } else { item.status },
+            region: item.region,
+        }
+    } else if lower == "copilot" || lower == "github copilot" {
+        match client.get("https://api.githubcopilot.com").send().await {
+            Ok(resp) => {
+                let region = resp
+                    .headers()
+                    .get("x-github-edge-region")
+                    .and_then(|h| h.to_str().ok())
+                    .map(|s| s.to_string());
+                let ok = resp.status().as_u16() < 500;
+                AiSiteUnlockItem {
+                    name: "GitHub Copilot".to_string(),
+                    ok,
+                    status: if ok {
+                        "成功".to_string()
+                    } else {
+                        format!("HTTP {}", resp.status())
+                    },
+                    region,
+                }
+            }
+            Err(_) => AiSiteUnlockItem {
+                name: "GitHub Copilot".to_string(),
+                ok: false,
+                status: "连接失败".to_string(),
+                region: None,
+            },
+        }
+    } else {
+        AiSiteUnlockItem {
+            name: target.to_string(),
+            ok: false,
+            status: "未支持".to_string(),
+            region: None,
+        }
+    }
+}
+
 #[command]
-pub async fn check_node_ai_unlock(node_name: String) -> CmdResult<AiUnlockResult> {
+pub async fn check_node_ai_unlock(node_name: String, targets: Option<Vec<String>>) -> CmdResult<AiUnlockResult> {
     let _lock = NODE_TEST_MUTEX.lock().await;
 
     // 1. Switch AI分组 to the specified candidate node
@@ -93,30 +175,53 @@ pub async fn check_node_ai_unlock(node_name: String) -> CmdResult<AiUnlockResult
     // 2. Create HTTP client with proxy (5s timeout for fast responsiveness)
     let client = create_proxy_client(5).await?;
 
-    // 3. Test ChatGPT and Gemini unlock status concurrently
-    let (gpt_res, gemini_res) = tokio::join!(
-        clash_verge_media_unlock::check_media_unlock_item(&client, "ChatGPT Web"),
-        clash_verge_media_unlock::check_media_unlock_item(&client, "Gemini"),
-    );
+    let target_list = match targets {
+        Some(t) if !t.is_empty() => t,
+        _ => vec!["ChatGPT".to_string(), "Claude".to_string(), "Gemini".to_string()],
+    };
 
-    let gpt_item =
-        gpt_res.unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("ChatGPT Web", "Failed", None));
-    let gemini_item =
-        gemini_res.unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("Gemini", "Failed", None));
+    // 3. Test selected AI targets concurrently
+    let mut check_tasks = Vec::new();
+    for target in &target_list {
+        check_tasks.push(test_single_ai_target(&client, target));
+    }
 
-    let gpt_ok = gpt_item.status == "Yes";
-    let gemini_ok = gemini_item.status == "Yes";
-    let qualified = gpt_ok && gemini_ok;
+    let items = futures::future::join_all(check_tasks).await;
+
+    let total_tested = items.len();
+    let total_passed = items.iter().filter(|i| i.ok).count();
+
+    let (status_text, qualified) = if total_tested > 0 && total_passed == total_tested {
+        ("全部通过".to_string(), true)
+    } else if total_passed > 0 {
+        ("部分通过".to_string(), false)
+    } else {
+        ("全部不通过".to_string(), false)
+    };
+
+    let gpt_item = items.iter().find(|i| i.name == "ChatGPT");
+    let gpt_ok = gpt_item.map_or(false, |i| i.ok);
+    let gpt_status = gpt_item.map_or_else(|| "Not tested".to_string(), |i| i.status.clone());
+    let gpt_region = gpt_item.and_then(|i| i.region.clone());
+
+    let gemini_item = items.iter().find(|i| i.name == "Gemini");
+    let gemini_ok = gemini_item.map_or(false, |i| i.ok);
+    let gemini_status = gemini_item.map_or_else(|| "Not tested".to_string(), |i| i.status.clone());
+    let gemini_region = gemini_item.and_then(|i| i.region.clone());
 
     Ok(AiUnlockResult {
         node_name,
-        gpt_ok,
-        gpt_status: gpt_item.status,
-        gpt_region: gpt_item.region,
-        gemini_ok,
-        gemini_status: gemini_item.status,
-        gemini_region: gemini_item.region,
+        items,
+        total_tested,
+        total_passed,
+        status_text,
         qualified,
+        gpt_ok,
+        gpt_status,
+        gpt_region,
+        gemini_ok,
+        gemini_status,
+        gemini_region,
     })
 }
 

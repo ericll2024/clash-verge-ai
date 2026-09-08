@@ -15,15 +15,26 @@ export interface IpPureInfo {
   status?: string
 }
 
+export interface AiSiteUnlockItem {
+  name: string
+  ok: boolean
+  status: string
+  region?: string | null
+}
+
 export interface AiUnlockResult {
   nodeName: string
-  gptOk: boolean
-  gptStatus: string
-  gptRegion?: string | null
-  geminiOk: boolean
-  geminiStatus: string
-  geminiRegion?: string | null
+  items?: AiSiteUnlockItem[]
+  totalTested?: number
+  totalPassed?: number
+  statusText?: '全部通过' | '部分通过' | '全部不通过' | string
   qualified: boolean
+  gptOk?: boolean
+  gptStatus?: string
+  gptRegion?: string | null
+  geminiOk?: boolean
+  geminiStatus?: string
+  geminiRegion?: string | null
 }
 
 export interface AiGroupConfig {
@@ -142,12 +153,16 @@ class AiGroupService {
     await invoke('save_ai_group_nodes', { nodes })
   }
 
-  public async checkNodeAiUnlock(nodeName: string): Promise<AiUnlockResult> {
+  public async checkNodeAiUnlock(
+    nodeName: string,
+    targets?: string[],
+  ): Promise<AiUnlockResult> {
     this.testingNodes.add(nodeName)
     this.notify()
     try {
       const res = await invoke<AiUnlockResult>('check_node_ai_unlock', {
         nodeName,
+        targets,
       })
       return res
     } finally {

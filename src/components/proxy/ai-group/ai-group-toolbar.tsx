@@ -137,6 +137,19 @@ const isRealProxyNode = (
   return true
 }
 
+interface AISiteOption {
+  id: string
+  name: string
+  desc: string
+}
+
+const AVAILABLE_AI_SITES: AISiteOption[] = [
+  { id: 'ChatGPT', name: 'ChatGPT', desc: 'OpenAI' },
+  { id: 'Claude', name: 'Claude', desc: 'Anthropic' },
+  { id: 'Gemini', name: 'Gemini', desc: 'Google' },
+  { id: 'GitHub Copilot', name: 'GitHub Copilot', desc: 'Microsoft' },
+]
+
 export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
   const theme = useTheme()
   const { proxyView } = useProxiesData()
@@ -148,6 +161,38 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
 
   const [testList, setTestList] = useState<TestItemState[]>([])
   const [currentIndex, setCurrentIndex] = useState(0)
+
+  // 用户勾选需要测试的常用 AI 编程网站（持久化记录）
+  const [selectedSites, setSelectedSites] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('clash_verge_ai_test_sites')
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed
+      }
+    } catch {}
+    return ['ChatGPT', 'Claude', 'Gemini']
+  })
+
+  const handleToggleSite = (siteId: string) => {
+    if (isRunning) return
+    setSelectedSites((prev) => {
+      let next: string[]
+      if (prev.includes(siteId)) {
+        if (prev.length <= 1) {
+          showNotice.info('至少需选择一个测试的 AI 网站')
+          return prev
+        }
+        next = prev.filter((id) => id !== siteId)
+      } else {
+        next = [...prev, siteId]
+      }
+      try {
+        localStorage.setItem('clash_verge_ai_test_sites', JSON.stringify(next))
+      } catch {}
+      return next
+    })
+  }
 
   // 获取可测试的真实代理节点列表
   const getCandidateNodes = useCallback(() => {
@@ -234,6 +279,10 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
   // 执行测试循环
   const startTesting = async () => {
     if (testList.length === 0) return
+    if (modalMode === 'ai' && selectedSites.length === 0) {
+      showNotice.error('请至少勾选一个 AI 测试网站')
+      return
+    }
     setIsRunning(true)
     abortControllerRef.current = false
 
@@ -250,12 +299,15 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
 
       try {
         if (modalMode === 'ai') {
-          // 1. 先并发测试该节点对 ChatGPT Web 与 Google Gemini 的解锁情况
-          const aiRes = await aiGroupService.checkNodeAiUnlock(nodeName)
+          // 1. 专门并发测试该节点对用户勾选的常用 AI 编程网站的解锁情况
+          const aiRes = await aiGroupService.checkNodeAiUnlock(
+            nodeName,
+            selectedSites,
+          )
           updatedList[i].aiResult = aiRes
 
-          // 2. 只有两个服务（ChatGPT 和 Gemini）都通过的合格节点，才去 ippure 一起测试纯净度！
-          if (aiRes.gptOk && aiRes.geminiOk) {
+          // 2. 只有所选网站【全部通过】的节点，才去 ippure 一起测试纯净度！
+          if (aiRes.qualified) {
             try {
               const ipRes = await aiGroupService.checkNodeIpPure(nodeName)
               updatedList[i].ippureResult = ipRes
@@ -281,7 +333,7 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
 
     setIsRunning(false)
 
-    // 如果是 AI 测试完成，自动筛选合格节点并同步
+    // 如果是 AI 测试完成，只有【全部通过】的节点才自动加入 AI 分组
     if (modalMode === 'ai' && !abortControllerRef.current) {
       const qualified = updatedList
         .filter((item) => item.aiResult?.qualified)
@@ -293,13 +345,13 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
           await enhanceProfiles()
           onRefresh?.()
           showNotice.success(
-            `测试完成！已自动将 ${qualified.length} 个合格节点同步到 AI 分组`,
+            `测试完成！已自动将全部通过的 ${qualified.length} 个节点加入 AI 分组`,
           )
         } catch (e) {
           console.error('自动同步 AI 节点失败:', e)
         }
       } else {
-        showNotice.info('测试完成，未发现同时解锁 ChatGPT 与 Gemini 的节点')
+        showNotice.info('测试完成，未发现全部通过所选 AI 网站的节点')
       }
     }
   }
@@ -309,14 +361,14 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
     setIsRunning(false)
   }
 
-  // 手动应用已选/合格节点到 AI 分组
+  // 手动应用已选/合格节点到 AI 分组（只有全部通过才可以加入）
   const handleApplyQualified = async () => {
     const qualified = testList
       .filter((item) => item.aiResult?.qualified)
       .map((item) => item.nodeName)
 
     if (qualified.length === 0) {
-      showNotice.error('当前无合格节点可加入')
+      showNotice.error('当前无全部通过的节点可加入')
       return
     }
 
@@ -324,7 +376,9 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
       await aiGroupService.saveAiNodes(qualified)
       await enhanceProfiles()
       onRefresh?.()
-      showNotice.success(`已保存 ${qualified.length} 个节点到 AI 分组`)
+      showNotice.success(
+        `已将全部通过的 ${qualified.length} 个节点加入 AI 分组`,
+      )
       setOpenModal(false)
     } catch (err: any) {
       showNotice.error('保存 AI 节点失败', err)
@@ -334,8 +388,14 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
   const completedCount = testList.filter(
     (item) => item.status === 'done' || item.status === 'failed',
   ).length
-  const qualifiedCount = testList.filter(
+  const allPassedCount = testList.filter(
     (item) => item.aiResult?.qualified,
+  ).length
+  const partialCount = testList.filter(
+    (item) => item.aiResult?.statusText === '部分通过',
+  ).length
+  const allFailedCount = testList.filter(
+    (item) => item.aiResult?.statusText === '全部不通过',
   ).length
   const progressPercent =
     testList.length > 0 ? (completedCount / testList.length) * 100 : 0
@@ -413,9 +473,7 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
               <SecurityRounded color="info" />
             )}
             <Typography variant="h6" sx={{ fontWeight: 600, fontSize: '18px' }}>
-              {modalMode === 'ai'
-                ? 'AI 专用节点测试 (GPT & Gemini)'
-                : 'IPPure 风险检测'}
+              {modalMode === 'ai' ? 'AI 专用节点测试' : 'IPPure 风险检测'}
             </Typography>
           </Box>
           <IconButton
@@ -429,15 +487,86 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
 
         <DialogContent dividers sx={{ pt: 1.5 }}>
           {modalMode === 'ai' ? (
-            <Alert severity="info" sx={{ mb: 2, fontSize: '13px' }}>
-              依次测试节点是否解锁 <b>ChatGPT Web</b> 与 <b>Google Gemini</b>。
-              <b>只有两项均通过的节点，才会一起测试 IPPure 风险评级</b>，
-              并自动加入【AI分组】，规则会自动将 AI 流量路由至该组。
+            <Alert severity="info" sx={{ mb: 1.5, fontSize: '12.5px' }}>
+              测试节点对所选常用 AI 编程网站的解锁支持。
+              <b>
+                只有所选网站「全部通过」的节点，才会一起测试 IPPure
+                风险评级并加入【AI分组】
+              </b>
+              。
             </Alert>
           ) : (
-            <Alert severity="info" sx={{ mb: 2, fontSize: '13px' }}>
+            <Alert severity="info" sx={{ mb: 1.5, fontSize: '12.5px' }}>
               通过 <b>IPPure</b> 检测 <b>AI分组下节点</b> 的风险系数与出口 IP。
             </Alert>
+          )}
+
+          {/* AI 网站勾选区域 (常用 AI 编程网站) */}
+          {modalMode === 'ai' && (
+            <Box
+              sx={{
+                mb: 2,
+                p: 1.25,
+                borderRadius: 1.5,
+                bgcolor: (t) =>
+                  t.palette.mode === 'dark'
+                    ? 'rgba(255, 255, 255, 0.04)'
+                    : 'rgba(0, 0, 0, 0.03)',
+                border: (t) =>
+                  `1px solid ${
+                    t.palette.mode === 'dark'
+                      ? 'rgba(255, 255, 255, 0.08)'
+                      : 'rgba(0, 0, 0, 0.06)'
+                  }`,
+              }}
+            >
+              <Box
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  mb: 1,
+                }}
+              >
+                <Typography
+                  variant="subtitle2"
+                  sx={{ fontWeight: 600, fontSize: '12.5px' }}
+                >
+                  常用 AI 编程网站（勾选后将专门测试勾选项目）：
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  已选 {selectedSites.length} 项
+                </Typography>
+              </Box>
+              <Stack
+                direction="row"
+                spacing={1}
+                useFlexGap
+                sx={{ flexWrap: 'wrap' }}
+              >
+                {AVAILABLE_AI_SITES.map((site) => {
+                  const checked = selectedSites.includes(site.id)
+                  return (
+                    <Chip
+                      key={site.id}
+                      label={`${checked ? '✓ ' : ''}${site.name}`}
+                      clickable={!isRunning}
+                      disabled={isRunning}
+                      color={checked ? 'primary' : 'default'}
+                      variant={checked ? 'filled' : 'outlined'}
+                      onClick={() => handleToggleSite(site.id)}
+                      sx={{
+                        fontWeight: checked ? 600 : 400,
+                        fontSize: '11.5px',
+                        height: 26,
+                        cursor: isRunning ? 'not-allowed' : 'pointer',
+                        transition: 'all 0.2s ease',
+                      }}
+                    />
+                  )
+                })}
+              </Stack>
+            </Box>
           )}
 
           {/* 进度条 */}
@@ -449,12 +578,26 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                 检测进度: {completedCount} / {testList.length}
               </Typography>
               {modalMode === 'ai' && (
-                <Typography
-                  variant="caption"
-                  sx={{ fontWeight: 600, color: 'success.main' }}
-                >
-                  合格节点: {qualifiedCount}
-                </Typography>
+                <Box sx={{ display: 'flex', gap: 1.5 }}>
+                  <Typography
+                    variant="caption"
+                    sx={{ fontWeight: 600, color: 'success.main' }}
+                  >
+                    全部通过: {allPassedCount}
+                  </Typography>
+                  <Typography
+                    variant="caption"
+                    sx={{ fontWeight: 600, color: 'warning.main' }}
+                  >
+                    部分通过: {partialCount}
+                  </Typography>
+                  <Typography
+                    variant="caption"
+                    sx={{ fontWeight: 600, color: 'error.main' }}
+                  >
+                    全部不通过: {allFailedCount}
+                  </Typography>
+                </Box>
               )}
             </Box>
             <LinearProgress
@@ -505,35 +648,61 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                       modalMode === 'ai' ? (
                         item.aiResult ? (
                           <Box sx={{ mt: 0.25, fontSize: '11px' }}>
-                            <Box sx={{ display: 'flex', gap: 1 }}>
-                              <span>
-                                ChatGPT:{' '}
-                                <b
-                                  style={{
-                                    color: item.aiResult.gptOk
-                                      ? '#2e7d32'
-                                      : '#d32f2f',
-                                  }}
-                                >
-                                  {item.aiResult.gptOk
-                                    ? `成功 ${item.aiResult.gptRegion || ''}`
-                                    : item.aiResult.gptStatus}
-                                </b>
-                              </span>
-                              <span>
-                                Gemini:{' '}
-                                <b
-                                  style={{
-                                    color: item.aiResult.geminiOk
-                                      ? '#2e7d32'
-                                      : '#d32f2f',
-                                  }}
-                                >
-                                  {item.aiResult.geminiOk
-                                    ? `成功 ${item.aiResult.geminiRegion || ''}`
-                                    : item.aiResult.geminiStatus}
-                                </b>
-                              </span>
+                            <Box
+                              sx={{
+                                display: 'flex',
+                                flexWrap: 'wrap',
+                                gap: 1.25,
+                              }}
+                            >
+                              {item.aiResult.items &&
+                              item.aiResult.items.length > 0 ? (
+                                item.aiResult.items.map((site) => (
+                                  <span key={site.name}>
+                                    {site.name}:{' '}
+                                    <b
+                                      style={{
+                                        color: site.ok ? '#2e7d32' : '#d32f2f',
+                                      }}
+                                    >
+                                      {site.ok
+                                        ? `成功 ${site.region || ''}`
+                                        : site.status || '失败'}
+                                    </b>
+                                  </span>
+                                ))
+                              ) : (
+                                <>
+                                  <span>
+                                    ChatGPT:{' '}
+                                    <b
+                                      style={{
+                                        color: item.aiResult.gptOk
+                                          ? '#2e7d32'
+                                          : '#d32f2f',
+                                      }}
+                                    >
+                                      {item.aiResult.gptOk
+                                        ? `成功 ${item.aiResult.gptRegion || ''}`
+                                        : item.aiResult.gptStatus}
+                                    </b>
+                                  </span>
+                                  <span>
+                                    Gemini:{' '}
+                                    <b
+                                      style={{
+                                        color: item.aiResult.geminiOk
+                                          ? '#2e7d32'
+                                          : '#d32f2f',
+                                      }}
+                                    >
+                                      {item.aiResult.geminiOk
+                                        ? `成功 ${item.aiResult.geminiRegion || ''}`
+                                        : item.aiResult.geminiStatus}
+                                    </b>
+                                  </span>
+                                </>
+                              )}
                             </Box>
                             {item.aiResult.qualified && item.ippureResult ? (
                               <Box
@@ -592,7 +761,7 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                     }
                   />
 
-                  {/* 状态徽章 */}
+                  {/* 状态徽章：显示 全部通过 / 部分通过 / 全部不通过 */}
                   {item.status === 'testing' && (
                     <CircularProgress size={16} thickness={5} sx={{ mr: 1 }} />
                   )}
@@ -600,15 +769,41 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                     <Chip
                       size="small"
                       label={
-                        item.aiResult?.qualified
-                          ? item.ippureResult
-                            ? `合格 · ${rating.text}`
-                            : '合格'
-                          : '不合格'
+                        item.aiResult?.statusText ||
+                        (item.aiResult?.qualified ? '全部通过' : '全部不通过')
                       }
-                      color={item.aiResult?.qualified ? 'success' : 'default'}
-                      variant={item.aiResult?.qualified ? 'filled' : 'outlined'}
-                      sx={{ height: 22, fontSize: '11px', fontWeight: 600 }}
+                      sx={{
+                        height: 22,
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        bgcolor:
+                          item.aiResult?.statusText === '全部通过' ||
+                          (!item.aiResult?.statusText &&
+                            item.aiResult?.qualified)
+                            ? 'rgba(46, 125, 50, 0.15)'
+                            : item.aiResult?.statusText === '部分通过'
+                              ? 'rgba(237, 108, 2, 0.15)'
+                              : 'rgba(211, 47, 47, 0.15)',
+                        color:
+                          item.aiResult?.statusText === '全部通过' ||
+                          (!item.aiResult?.statusText &&
+                            item.aiResult?.qualified)
+                            ? '#2e7d32'
+                            : item.aiResult?.statusText === '部分通过'
+                              ? '#ed6c02'
+                              : '#d32f2f',
+                        border: `1px solid ${
+                          item.aiResult?.statusText === '全部通过' ||
+                          (
+                            !item.aiResult?.statusText &&
+                              item.aiResult?.qualified
+                          )
+                            ? alpha('#2e7d32', 0.4)
+                            : item.aiResult?.statusText === '部分通过'
+                              ? alpha('#ed6c02', 0.4)
+                              : alpha('#d32f2f', 0.4)
+                        }`,
+                      }}
                     />
                   )}
                   {item.status === 'done' && modalMode === 'ippure' && (
@@ -642,14 +837,15 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
 
         <DialogActions sx={{ p: 1.5, justifyContent: 'space-between' }}>
           <Box>
-            {modalMode === 'ai' && qualifiedCount > 0 && !isRunning && (
+            {modalMode === 'ai' && allPassedCount > 0 && !isRunning && (
               <Button
                 variant="contained"
                 color="success"
                 size="small"
                 onClick={handleApplyQualified}
+                sx={{ textTransform: 'none' }}
               >
-                应用 {qualifiedCount} 个节点到 AI 分组
+                将全部通过的节点加入 AI分组 ({allPassedCount})
               </Button>
             )}
           </Box>
