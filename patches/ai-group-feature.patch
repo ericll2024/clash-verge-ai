@@ -1,0 +1,3446 @@
+diff --git a/README_AI_FEATURE.md b/README_AI_FEATURE.md
+new file mode 100644
+index 0000000..31e1175
+--- /dev/null
++++ b/README_AI_FEATURE.md
+@@ -0,0 +1,94 @@
++# Clash Verge Rev - AI 分组与 IPPure 纯净度检测功能指南
++
++本功能为 Clash Verge Rev 提供了原生的 **AI 专属分组**、**ChatGPT & Gemini 智能解锁测试与自动加入**，以及针对 AI 分组下节点的 **IPPure（https://ippure.com/）IP 纯净度与欺诈风险评分** 检测。
++
++---
++
++## 🌟 核心功能一览
++
++### 1. AI 专用分组与路由自动注入
++- **自动创建分组**：在代理列表中自动生成名为 **【AI分组】** 的选择器分组。
++- **精准规则前置**：在内核规则链顶层自动注入 ChatGPT、OpenAI、Google Gemini 等主流 AI 服务规则：
++  - `DOMAIN-SUFFIX,openai.com,AI分组`
++  - `DOMAIN-SUFFIX,chatgpt.com,AI分组`
++  - `DOMAIN-SUFFIX,oaistatic.com,AI分组`
++  - `DOMAIN-SUFFIX,oaiusercontent.com,AI分组`
++  - `DOMAIN-KEYWORD,openai,AI分组`
++  - `DOMAIN-KEYWORD,chatgpt,AI分组`
++  - `DOMAIN-SUFFIX,gemini.google.com,AI分组`
++  - `DOMAIN-SUFFIX,generativelanguage.googleapis.com,AI分组`
++  - `DOMAIN-SUFFIX,bard.google.com,AI分组`
++  - `DOMAIN-SUFFIX,makersuite.google.com,AI分组`
++  - `DOMAIN,ai.google.dev,AI分组`
++  - `DOMAIN-SUFFIX,ippure.com,AI分组`
++  - `GEOSITE,openai,AI分组`
++  - `GEOSITE,google-gemini,AI分组`
++- **订阅更新自适应**：不论切换订阅或更新远程订阅配置，AI 分组与路由规则均由内核配置增强管线自动保障，无需手动配置规则。
++
++### 2. 智能测试与合格节点自动加入
++- 在【AI分组】卡片右上角点击 **【AI 节点测试】**。
++- 自动遍历候选节点，实时测试：
++  - **ChatGPT Web** 解锁状态（检查 Cloudflare trace 与 compliance 接口）。
++  - **Google Gemini** 解锁状态（检查地域代码是否在封锁名单内）。
++- 测试完成后，同时支持两款 AI 服务的节点将被标记为 **【合格】**，并**自动同步加入到【AI分组】** 中热重载生效。
++
++### 3. IPPure 纯净度评分（仅针对 AI 分组）
++- **按需测试**：点击【AI分组】右上角 **【测纯净度】** 或直接点击节点上的徽章，仅针对 AI 分组内的节点测试其出口 IP 在 **https://ippure.com/**（接口：`https://my.ippure.com/v1/info`）的质量。
++- **直观展示**：
++  - 节点卡片右侧直接展示纯净度徽章（例如：`纯净度 85` 或 `测纯净度`）。
++  - 绿灯（0~15 极低风险）、蓝灯（16~40 低风险）、橙灯（41~70 中等风险）、红灯（>70 高风险）。
++  - 鼠标悬浮徽章可查看浮层详情：**真实出口 IP**、**国家与城市**、**ISP 与 ASN 组织**、**是否为原生住宅 IP (Residential) 或机房 IP (Datacenter)**、**欺诈风险分 (fraudScore)** 与 **检测时间**。
++
++---
++
++## 🛡️ 代码架构与跨版本拉取保障（抗 Git Pull 冲突）
++
++为了彻底实现 **“以后拉取代码后，我的功能还在”** 的目标，本项目采用了以下三层防御设计：
++
++### 1. 业务逻辑 100% 独立成文件（零冲突区）
++所有核心功能均存放在独立的自包含文件中，即使上游主线代码频繁重构，也不会与这些新文件产生合并冲突：
++- 后端逻辑：`src-tauri/src/feat/ai_group.rs`、`src-tauri/src/cmd/ai_group.rs`
++- 前端逻辑：`src/services/ai-group-service.ts`、`src/components/proxy/ai-group/*`
++
++### 2. 核心文件极简侵入挂载（仅 1~3 行）
++对上游已有文件的改动严格限制在几行独立的引用与挂载点：
++- `src-tauri/src/enhance/mod.rs`：仅增加 1 行调用 `crate::feat::ai_group::enhance_ai_group(config).await;`
++- `src-tauri/src/cmd/mod.rs` & `src-tauri/src/lib.rs`：仅注册命令模块
++- `src/components/proxy/proxy-render.tsx`：仅在组名等于 `AI分组` 时挂载工具栏
++- `src/components/proxy/proxy-item.tsx`：仅在组名等于 `AI分组` 时挂载纯净度徽章
++
++### 3. 数据与配置物理分离
++用户测试出的合格节点列表以及 IPPure 纯净度评分缓存统一持久化保存在用户配置目录：
++- 路径：`~/.config/clash-verge/ai_group.json`（或 App Home 目录）与浏览器本地持久存储。
++- 即使重新克隆代码或重置 Git 仓库，已测出的 AI 节点与评分数据均完好保留。
++
++---
++
++## 🚀 后续拉取上游最新代码的正确姿势
++
++当你需要同步 upstream（官方仓库最新版本）代码时，有以下三种非常便捷安全的方式：
++
++### 推荐方式一：使用一键安全更新脚本（最省心）
++在项目根目录下直接执行：
++```bash
++./scripts/update-upstream.sh
++```
++该脚本会自动：
++1. 暂存当前未提交的修改（`git stash`）。
++2. 从官方拉取最新提交（`git fetch origin`）。
++3. 执行安全变基（`git rebase origin/dev`）。
++4. 恢复你的暂存修改，并自动更新离线补丁备份文件。
++
++### 推荐方式二：标准 Git Rebase（开发者常用）
++```bash
++git fetch origin
++git rebase origin/dev
++```
++
++### 备选方式三：使用离线补丁一键重新应用（兜底方案）
++项目每次提交或更新都会在 `patches/ai-group-feature.patch` 生成一份完整的补丁文件。
++如果你在未来拉取了上游全新分支、或者完全重置了代码：
++```bash
++git apply patches/ai-group-feature.patch
++```
++一秒即可将完整的 AI 分组与 IPPure 功能全部恢复。
+diff --git a/patches/ai-group-feature.patch b/patches/ai-group-feature.patch
+new file mode 100644
+index 0000000..0305a5a
+--- /dev/null
++++ b/patches/ai-group-feature.patch
+@@ -0,0 +1,1757 @@
++diff --git a/README_AI_FEATURE.md b/README_AI_FEATURE.md
++new file mode 100644
++index 0000000..31e1175
++--- /dev/null
+++++ b/README_AI_FEATURE.md
++@@ -0,0 +1,94 @@
+++# Clash Verge Rev - AI 分组与 IPPure 纯净度检测功能指南
+++
+++本功能为 Clash Verge Rev 提供了原生的 **AI 专属分组**、**ChatGPT & Gemini 智能解锁测试与自动加入**，以及针对 AI 分组下节点的 **IPPure（https://ippure.com/）IP 纯净度与欺诈风险评分** 检测。
+++
+++---
+++
+++## 🌟 核心功能一览
+++
+++### 1. AI 专用分组与路由自动注入
+++- **自动创建分组**：在代理列表中自动生成名为 **【AI分组】** 的选择器分组。
+++- **精准规则前置**：在内核规则链顶层自动注入 ChatGPT、OpenAI、Google Gemini 等主流 AI 服务规则：
+++  - `DOMAIN-SUFFIX,openai.com,AI分组`
+++  - `DOMAIN-SUFFIX,chatgpt.com,AI分组`
+++  - `DOMAIN-SUFFIX,oaistatic.com,AI分组`
+++  - `DOMAIN-SUFFIX,oaiusercontent.com,AI分组`
+++  - `DOMAIN-KEYWORD,openai,AI分组`
+++  - `DOMAIN-KEYWORD,chatgpt,AI分组`
+++  - `DOMAIN-SUFFIX,gemini.google.com,AI分组`
+++  - `DOMAIN-SUFFIX,generativelanguage.googleapis.com,AI分组`
+++  - `DOMAIN-SUFFIX,bard.google.com,AI分组`
+++  - `DOMAIN-SUFFIX,makersuite.google.com,AI分组`
+++  - `DOMAIN,ai.google.dev,AI分组`
+++  - `DOMAIN-SUFFIX,ippure.com,AI分组`
+++  - `GEOSITE,openai,AI分组`
+++  - `GEOSITE,google-gemini,AI分组`
+++- **订阅更新自适应**：不论切换订阅或更新远程订阅配置，AI 分组与路由规则均由内核配置增强管线自动保障，无需手动配置规则。
+++
+++### 2. 智能测试与合格节点自动加入
+++- 在【AI分组】卡片右上角点击 **【AI 节点测试】**。
+++- 自动遍历候选节点，实时测试：
+++  - **ChatGPT Web** 解锁状态（检查 Cloudflare trace 与 compliance 接口）。
+++  - **Google Gemini** 解锁状态（检查地域代码是否在封锁名单内）。
+++- 测试完成后，同时支持两款 AI 服务的节点将被标记为 **【合格】**，并**自动同步加入到【AI分组】** 中热重载生效。
+++
+++### 3. IPPure 纯净度评分（仅针对 AI 分组）
+++- **按需测试**：点击【AI分组】右上角 **【测纯净度】** 或直接点击节点上的徽章，仅针对 AI 分组内的节点测试其出口 IP 在 **https://ippure.com/**（接口：`https://my.ippure.com/v1/info`）的质量。
+++- **直观展示**：
+++  - 节点卡片右侧直接展示纯净度徽章（例如：`纯净度 85` 或 `测纯净度`）。
+++  - 绿灯（0~15 极低风险）、蓝灯（16~40 低风险）、橙灯（41~70 中等风险）、红灯（>70 高风险）。
+++  - 鼠标悬浮徽章可查看浮层详情：**真实出口 IP**、**国家与城市**、**ISP 与 ASN 组织**、**是否为原生住宅 IP (Residential) 或机房 IP (Datacenter)**、**欺诈风险分 (fraudScore)** 与 **检测时间**。
+++
+++---
+++
+++## 🛡️ 代码架构与跨版本拉取保障（抗 Git Pull 冲突）
+++
+++为了彻底实现 **“以后拉取代码后，我的功能还在”** 的目标，本项目采用了以下三层防御设计：
+++
+++### 1. 业务逻辑 100% 独立成文件（零冲突区）
+++所有核心功能均存放在独立的自包含文件中，即使上游主线代码频繁重构，也不会与这些新文件产生合并冲突：
+++- 后端逻辑：`src-tauri/src/feat/ai_group.rs`、`src-tauri/src/cmd/ai_group.rs`
+++- 前端逻辑：`src/services/ai-group-service.ts`、`src/components/proxy/ai-group/*`
+++
+++### 2. 核心文件极简侵入挂载（仅 1~3 行）
+++对上游已有文件的改动严格限制在几行独立的引用与挂载点：
+++- `src-tauri/src/enhance/mod.rs`：仅增加 1 行调用 `crate::feat::ai_group::enhance_ai_group(config).await;`
+++- `src-tauri/src/cmd/mod.rs` & `src-tauri/src/lib.rs`：仅注册命令模块
+++- `src/components/proxy/proxy-render.tsx`：仅在组名等于 `AI分组` 时挂载工具栏
+++- `src/components/proxy/proxy-item.tsx`：仅在组名等于 `AI分组` 时挂载纯净度徽章
+++
+++### 3. 数据与配置物理分离
+++用户测试出的合格节点列表以及 IPPure 纯净度评分缓存统一持久化保存在用户配置目录：
+++- 路径：`~/.config/clash-verge/ai_group.json`（或 App Home 目录）与浏览器本地持久存储。
+++- 即使重新克隆代码或重置 Git 仓库，已测出的 AI 节点与评分数据均完好保留。
+++
+++---
+++
+++## 🚀 后续拉取上游最新代码的正确姿势
+++
+++当你需要同步 upstream（官方仓库最新版本）代码时，有以下三种非常便捷安全的方式：
+++
+++### 推荐方式一：使用一键安全更新脚本（最省心）
+++在项目根目录下直接执行：
+++```bash
+++./scripts/update-upstream.sh
+++```
+++该脚本会自动：
+++1. 暂存当前未提交的修改（`git stash`）。
+++2. 从官方拉取最新提交（`git fetch origin`）。
+++3. 执行安全变基（`git rebase origin/dev`）。
+++4. 恢复你的暂存修改，并自动更新离线补丁备份文件。
+++
+++### 推荐方式二：标准 Git Rebase（开发者常用）
+++```bash
+++git fetch origin
+++git rebase origin/dev
+++```
+++
+++### 备选方式三：使用离线补丁一键重新应用（兜底方案）
+++项目每次提交或更新都会在 `patches/ai-group-feature.patch` 生成一份完整的补丁文件。
+++如果你在未来拉取了上游全新分支、或者完全重置了代码：
+++```bash
+++git apply patches/ai-group-feature.patch
+++```
+++一秒即可将完整的 AI 分组与 IPPure 功能全部恢复。
++diff --git a/patches/ai-group-feature.patch b/patches/ai-group-feature.patch
++new file mode 100644
++index 0000000..1a98e1d
++--- /dev/null
+++++ b/patches/ai-group-feature.patch
++@@ -0,0 +1,67 @@
+++diff --git a/README_AI_FEATURE.md b/README_AI_FEATURE.md
+++new file mode 100644
+++index 0000000..31e1175
+++--- /dev/null
++++++ b/README_AI_FEATURE.md
+++@@ -0,0 +1,94 @@
++++# Clash Verge Rev - AI 分组与 IPPure 纯净度检测功能指南
++++
++++本功能为 Clash Verge Rev 提供了原生的 **AI 专属分组**、**ChatGPT & Gemini 智能解锁测试与自动加入**，以及针对 AI 分组下节点的 **IPPure（https://ippure.com/）IP 纯净度与欺诈风险评分** 检测。
++++
++++---
++++
++++## 🌟 核心功能一览
++++
++++### 1. AI 专用分组与路由自动注入
++++- **自动创建分组**：在代理列表中自动生成名为 **【AI分组】** 的选择器分组。
++++- **精准规则前置**：在内核规则链顶层自动注入 ChatGPT、OpenAI、Google Gemini 等主流 AI 服务规则：
++++  - `DOMAIN-SUFFIX,openai.com,AI分组`
++++  - `DOMAIN-SUFFIX,chatgpt.com,AI分组`
++++  - `DOMAIN-SUFFIX,oaistatic.com,AI分组`
++++  - `DOMAIN-SUFFIX,oaiusercontent.com,AI分组`
++++  - `DOMAIN-KEYWORD,openai,AI分组`
++++  - `DOMAIN-KEYWORD,chatgpt,AI分组`
++++  - `DOMAIN-SUFFIX,gemini.google.com,AI分组`
++++  - `DOMAIN-SUFFIX,generativelanguage.googleapis.com,AI分组`
++++  - `DOMAIN-SUFFIX,bard.google.com,AI分组`
++++  - `DOMAIN-SUFFIX,makersuite.google.com,AI分组`
++++  - `DOMAIN,ai.google.dev,AI分组`
++++  - `DOMAIN-SUFFIX,ippure.com,AI分组`
++++  - `GEOSITE,openai,AI分组`
++++  - `GEOSITE,google-gemini,AI分组`
++++- **订阅更新自适应**：不论切换订阅或更新远程订阅配置，AI 分组与路由规则均由内核配置增强管线自动保障，无需手动配置规则。
++++
++++### 2. 智能测试与合格节点自动加入
++++- 在【AI分组】卡片右上角点击 **【AI 节点测试】**。
++++- 自动遍历候选节点，实时测试：
++++  - **ChatGPT Web** 解锁状态（检查 Cloudflare trace 与 compliance 接口）。
++++  - **Google Gemini** 解锁状态（检查地域代码是否在封锁名单内）。
++++- 测试完成后，同时支持两款 AI 服务的节点将被标记为 **【合格】**，并**自动同步加入到【AI分组】** 中热重载生效。
++++
++++### 3. IPPure 纯净度评分（仅针对 AI 分组）
++++- **按需测试**：点击【AI分组】右上角 **【测纯净度】** 或直接点击节点上的徽章，仅针对 AI 分组内的节点测试其出口 IP 在 **https://ippure.com/**（接口：`https://my.ippure.com/v1/info`）的质量。
++++- **直观展示**：
++++  - 节点卡片右侧直接展示纯净度徽章（例如：`纯净度 85` 或 `测纯净度`）。
++++  - 绿灯（0~15 极低风险）、蓝灯（16~40 低风险）、橙灯（41~70 中等风险）、红灯（>70 高风险）。
++++  - 鼠标悬浮徽章可查看浮层详情：**真实出口 IP**、**国家与城市**、**ISP 与 ASN 组织**、**是否为原生住宅 IP (Residential) 或机房 IP (Datacenter)**、**欺诈风险分 (fraudScore)** 与 **检测时间**。
++++
++++---
++++
++++## 🛡️ 代码架构与跨版本拉取保障（抗 Git Pull 冲突）
++++
++++为了彻底实现 **“以后拉取代码后，我的功能还在”** 的目标，本项目采用了以下三层防御设计：
++++
++++### 1. 业务逻辑 100% 独立成文件（零冲突区）
++++所有核心功能均存放在独立的自包含文件中，即使上游主线代码频繁重构，也不会与这些新文件产生合并冲突：
++++- 后端逻辑：`src-tauri/src/feat/ai_group.rs`、`src-tauri/src/cmd/ai_group.rs`
++++- 前端逻辑：`src/services/ai-group-service.ts`、`src/components/proxy/ai-group/*`
++++
++++### 2. 核心文件极简侵入挂载（仅 1~3 行）
++++对上游已有文件的改动严格限制在几行独立的引用与挂载点：
++++- `src-tauri/src/enhance/mod.rs`：仅增加 1 行调用 `crate::feat::ai_group::enhance_ai_group(config).await;`
++++- `src-tauri/src/cmd/mod.rs` & `src-tauri/src/lib.rs`：仅注册命令模块
++++- `src/components/proxy/proxy-render.tsx`：仅在组名等于 `AI分组` 时挂载工具栏
++++- `src/components/proxy/proxy-item.tsx`：仅在组名等于 `AI分组` 时挂载纯净度徽章
++++
++++### 3. 数据与配置物理分离
++++用户测试出的合格节点列表以及 IPPure �
++\ No newline at end of file
++diff --git a/scripts/update-upstream.sh b/scripts/update-upstream.sh
++new file mode 100755
++index 0000000..a06af8f
++--- /dev/null
+++++ b/scripts/update-upstream.sh
++@@ -0,0 +1,53 @@
+++#!/usr/bin/env bash
+++set -e
+++
+++echo "========================================================"
+++echo "    Clash Verge Rev - AI 功能模块上游代码安全更新助手    "
+++echo "========================================================"
+++
+++# 1. 检查未提交文件并暂存
+++STASHED=0
+++if ! git diff --quiet || ! git diff --cached --quiet; then
+++    echo "📦 检测到工作区有未提交的代码，正在自动暂存 (git stash)..."
+++    git stash push -m "ai-group-auto-stash-$(date +%Y%m%d%H%M%S)"
+++    STASHED=1
+++fi
+++
+++# 2. 获取远程最新更新
+++CURRENT_BRANCH=$(git branch --show-current)
+++echo "🌿 当前分支: $CURRENT_BRANCH"
+++echo "🔄 正在从远程仓库拉取最新变更 (git fetch origin)..."
+++git fetch origin
+++
+++# 判断上游主分支是 dev 还是 main
+++UPSTREAM_BRANCH="origin/dev"
+++if ! git rev-parse --verify origin/dev >/dev/null 2>&1; then
+++    UPSTREAM_BRANCH="origin/main"
+++fi
+++
+++echo "🚀 正在将最新上游代码 ($UPSTREAM_BRANCH) 变基 (rebase) 到当前分支..."
+++if git rebase "$UPSTREAM_BRANCH"; then
+++    echo "✅ 成功无缝合并上游最新代码！"
+++else
+++    echo "⚠️ 自动合并遇到冲突。"
+++    echo "💡 提示：所有 AI 功能核心代码都在独立文件中，如果发生小冲突，只需保留当前分支内容。"
+++    echo "   或者执行取消变基后重新应用补丁："
+++    echo "   git rebase --abort"
+++    echo "   git apply patches/ai-group-feature.patch"
+++    exit 1
+++fi
+++
+++# 3. 恢复工作区修改
+++if [ "$STASHED" -eq 1 ]; then
+++    echo "📥 正在恢复之前未提交的修改..."
+++    git stash pop || true
+++fi
+++
+++# 4. 自动刷新独立 Patch 备份文件
+++echo "💾 正在自动更新 patches/ai-group-feature.patch 备份..."
+++mkdir -p patches
+++git diff "$UPSTREAM_BRANCH" > patches/ai-group-feature.patch 2>/dev/null || true
+++
+++echo "========================================================"
+++echo "🎉 代码更新已完成！您的【AI 分组】与【IPPure 检测】功能正常保留。"
+++echo "========================================================"
++diff --git a/src-tauri/src/cmd/ai_group.rs b/src-tauri/src/cmd/ai_group.rs
++new file mode 100644
++index 0000000..9223341
++--- /dev/null
+++++ b/src-tauri/src/cmd/ai_group.rs
++@@ -0,0 +1,170 @@
+++use anyhow::Result;
+++use clash_verge_logging::{Type, logging};
+++use reqwest::{Client, Proxy};
+++use serde::{Deserialize, Serialize};
+++use std::time::Duration;
+++use tauri::command;
+++
+++use crate::{
+++    cmd::{CmdResult, CommandFailure},
+++    core::handle::Handle,
+++    feat::ai_group::{AI_GROUP_NAME, AiGroupConfig, IpPureInfo, get_ai_group_config, save_ai_group_config},
+++};
+++
+++#[derive(Debug, Clone, Serialize, Deserialize)]
+++#[serde(rename_all = "camelCase")]
+++pub struct AiUnlockResult {
+++    pub node_name: String,
+++    pub gpt_ok: bool,
+++    pub gpt_status: String,
+++    pub gpt_region: Option<String>,
+++    pub gemini_ok: bool,
+++    pub gemini_status: String,
+++    pub gemini_region: Option<String>,
+++    pub qualified: bool,
+++}
+++
+++#[derive(Debug, Clone, Deserialize)]
+++#[serde(rename_all = "camelCase")]
+++struct IpPureApiResponse {
+++    pub ip: Option<String>,
+++    pub asn: Option<u32>,
+++    pub as_organization: Option<String>,
+++    pub country: Option<String>,
+++    pub country_code: Option<String>,
+++    pub region: Option<String>,
+++    pub city: Option<String>,
+++    pub fraud_score: Option<u32>,
+++    pub is_residential: Option<bool>,
+++}
+++
+++async fn create_proxy_client(timeout_secs: u64) -> Result<Client, CommandFailure> {
+++    let port = crate::config::MixedPort::effective().await;
+++    let proxy = Proxy::all(format!("http://127.0.0.1:{port}"))
+++        .map_err(|e| CommandFailure::plain(format!("创建本地代理客户端失败: {e}")))?;
+++
+++    Client::builder()
+++        .use_rustls_tls()
+++        .http1_only()
+++        .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36")
+++        .danger_accept_invalid_certs(true)
+++        .danger_accept_invalid_hostnames(true)
+++        .timeout(Duration::from_secs(timeout_secs))
+++        .proxy(proxy)
+++        .build()
+++        .map_err(|e| CommandFailure::plain(format!("创建HTTP客户端失败: {e}")))
+++}
+++
+++#[command]
+++pub async fn get_ai_group_state() -> CmdResult<AiGroupConfig> {
+++    Ok(get_ai_group_config().await)
+++}
+++
+++#[command]
+++pub async fn save_ai_group_nodes(nodes: Vec<String>) -> CmdResult<()> {
+++    let mut config = get_ai_group_config().await;
+++    config.nodes = nodes;
+++    save_ai_group_config(&config)
+++        .await
+++        .map_err(|e| CommandFailure::plain(format!("保存 AI 节点失败: {e}")))?;
+++
+++    // Trigger config enhancement to re-render runtime.yaml and hot-reload Mihomo
+++    if let Err(e) = crate::feat::enhance_profiles().await {
+++        logging!(warn, Type::Core, "刷新内核配置以更新 AI 分组失败: {e}");
+++    } else {
+++        Handle::refresh_clash();
+++    }
+++
+++    Ok(())
+++}
+++
+++#[command]
+++pub async fn check_node_ai_unlock(node_name: String) -> CmdResult<AiUnlockResult> {
+++    // 1. Switch AI分组 to the specified candidate node
+++    let _ = Handle::mihomo().select_node_for_group(AI_GROUP_NAME, &node_name).await;
+++
+++    // Small delay to ensure routing state propagation
+++    tokio::time::sleep(Duration::from_millis(150)).await;
+++
+++    // 2. Create HTTP client with proxy
+++    let client = create_proxy_client(12).await?;
+++
+++    // 3. Test ChatGPT and Gemini unlock status
+++    let gpt_item = clash_verge_media_unlock::check_media_unlock_item(&client, "ChatGPT Web")
+++        .await
+++        .unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("ChatGPT Web", "Failed", None));
+++
+++    let gemini_item = clash_verge_media_unlock::check_media_unlock_item(&client, "Gemini")
+++        .await
+++        .unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("Gemini", "Failed", None));
+++
+++    let gpt_ok = gpt_item.status == "Yes";
+++    let gemini_ok = gemini_item.status == "Yes";
+++    let qualified = gpt_ok && gemini_ok;
+++
+++    Ok(AiUnlockResult {
+++        node_name,
+++        gpt_ok,
+++        gpt_status: gpt_item.status,
+++        gpt_region: gpt_item.region,
+++        gemini_ok,
+++        gemini_status: gemini_item.status,
+++        gemini_region: gemini_item.region,
+++        qualified,
+++    })
+++}
+++
+++#[command]
+++pub async fn check_node_ippure(node_name: String) -> CmdResult<IpPureInfo> {
+++    // 1. Switch AI分组 to the specified node
+++    let _ = Handle::mihomo().select_node_for_group(AI_GROUP_NAME, &node_name).await;
+++
+++    tokio::time::sleep(Duration::from_millis(150)).await;
+++
+++    // 2. Create HTTP client with proxy
+++    let client = create_proxy_client(12).await?;
+++
+++    // 3. Request https://my.ippure.com/v1/info
+++    let resp = client
+++        .get("https://my.ippure.com/v1/info")
+++        .send()
+++        .await
+++        .map_err(|e| CommandFailure::plain(format!("请求 IPPure 接口失败: {e}")))?;
+++
+++    if !resp.status().is_success() {
+++        return Err(CommandFailure::plain(format!(
+++            "IPPure 响应异常: HTTP {}",
+++            resp.status()
+++        )));
+++    }
+++
+++    let api_data: IpPureApiResponse = resp
+++        .json()
+++        .await
+++        .map_err(|e| CommandFailure::plain(format!("解析 IPPure 响应失败: {e}")))?;
+++
+++    let pure_score = api_data.fraud_score.map(|fs| 100u32.saturating_sub(fs));
+++    let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+++
+++    let info = IpPureInfo {
+++        ip: api_data.ip,
+++        asn: api_data.asn,
+++        as_organization: api_data.as_organization,
+++        country: api_data.country,
+++        country_code: api_data.country_code,
+++        region: api_data.region,
+++        city: api_data.city,
+++        fraud_score: api_data.fraud_score,
+++        is_residential: api_data.is_residential,
+++        pure_score,
+++        check_time: Some(now),
+++        status: Some("ok".to_string()),
+++    };
+++
+++    // Save to persistent cache
+++    let mut config = get_ai_group_config().await;
+++    config.ippure_cache.insert(node_name, info.clone());
+++    let _ = save_ai_group_config(&config).await;
+++
+++    Ok(info)
+++}
++diff --git a/src-tauri/src/cmd/mod.rs b/src-tauri/src/cmd/mod.rs
++index a8c6bca..351285a 100644
++--- a/src-tauri/src/cmd/mod.rs
+++++ b/src-tauri/src/cmd/mod.rs
++@@ -92,6 +92,7 @@ pub fn proxy_aware_error(error: &anyhow::Error) -> CommandFailure {
++ }
++ 
++ // Command modules
+++pub mod ai_group;
++ pub mod app;
++ pub mod backup;
++ pub mod clash;
++@@ -111,6 +112,7 @@ pub mod verge;
++ pub mod webdav;
++ 
++ // Re-export all command functions for backwards compatibility
+++pub use ai_group::*;
++ pub use app::*;
++ pub use backup::*;
++ pub use clash::*;
++diff --git a/src-tauri/src/enhance/mod.rs b/src-tauri/src/enhance/mod.rs
++index 1d57d62..85bdc95 100644
++--- a/src-tauri/src/enhance/mod.rs
+++++ b/src-tauri/src/enhance/mod.rs
++@@ -768,6 +768,7 @@ pub async fn enhance(profiles: &IProfiles) -> Result<(Mapping, HashSet<String>,
++     let config = authoritative.enforce(config);
++     let config = ensure_lan_bind_address(config);
++ 
+++    let config = crate::feat::ai_group::enhance_ai_group(config).await;
++     let config = cleanup_proxy_groups(config);
++     let config = use_sort(config);
++ 
++diff --git a/src-tauri/src/feat/ai_group.rs b/src-tauri/src/feat/ai_group.rs
++new file mode 100644
++index 0000000..d932af2
++--- /dev/null
+++++ b/src-tauri/src/feat/ai_group.rs
++@@ -0,0 +1,241 @@
+++use anyhow::Result;
+++use clash_verge_logging::{Type, logging};
+++use serde::{Deserialize, Serialize};
+++use serde_yaml_ng::{Mapping, Value};
+++use std::collections::{HashMap, HashSet};
+++use tokio::fs;
+++
+++use crate::utils::dirs;
+++
+++pub const AI_GROUP_NAME: &str = "AI分组";
+++
+++#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+++#[serde(rename_all = "camelCase")]
+++pub struct IpPureInfo {
+++    pub ip: Option<String>,
+++    pub asn: Option<u32>,
+++    pub as_organization: Option<String>,
+++    pub country: Option<String>,
+++    pub country_code: Option<String>,
+++    pub region: Option<String>,
+++    pub city: Option<String>,
+++    pub fraud_score: Option<u32>,
+++    pub is_residential: Option<bool>,
+++    pub pure_score: Option<u32>,
+++    pub check_time: Option<String>,
+++    pub status: Option<String>,
+++}
+++
+++#[derive(Debug, Clone, Serialize, Deserialize)]
+++#[serde(rename_all = "camelCase")]
+++pub struct AiGroupConfig {
+++    pub enabled: bool,
+++    pub nodes: Vec<String>,
+++    pub ippure_cache: HashMap<String, IpPureInfo>,
+++}
+++
+++impl Default for AiGroupConfig {
+++    fn default() -> Self {
+++        Self {
+++            enabled: true,
+++            nodes: Vec::new(),
+++            ippure_cache: HashMap::new(),
+++        }
+++    }
+++}
+++
+++pub async fn get_ai_group_config() -> AiGroupConfig {
+++    let Ok(dir) = dirs::app_home_dir() else {
+++        return AiGroupConfig::default();
+++    };
+++    let path = dir.join("ai_group.json");
+++    if !path.exists() {
+++        return AiGroupConfig::default();
+++    }
+++    match fs::read_to_string(&path).await {
+++        Ok(content) => serde_json::from_str(&content).unwrap_or_default(),
+++        Err(_) => AiGroupConfig::default(),
+++    }
+++}
+++
+++pub async fn save_ai_group_config(config: &AiGroupConfig) -> Result<()> {
+++    let dir = dirs::app_home_dir()?;
+++    let path = dir.join("ai_group.json");
+++    let json = serde_json::to_string_pretty(config)?;
+++    fs::write(path, json).await?;
+++    Ok(())
+++}
+++
+++/// Injects AI proxy group and AI-specific rules into the runtime Clash configuration.
+++pub async fn enhance_ai_group(mut config: Mapping) -> Mapping {
+++    let ai_config = get_ai_group_config().await;
+++    if !ai_config.enabled {
+++        return config;
+++    }
+++
+++    // 1. Collect all known proxy names from config
+++    let all_proxy_names: Vec<String> = config
+++        .get("proxies")
+++        .and_then(Value::as_sequence)
+++        .map(|seq| {
+++            seq.iter()
+++                .filter_map(|item| {
+++                    if let Value::Mapping(map) = item {
+++                        map.get("name").and_then(Value::as_str).map(String::from)
+++                    } else if let Value::String(s) = item {
+++                        Some(s.clone())
+++                    } else {
+++                        None
+++                    }
+++                })
+++                .collect()
+++        })
+++        .unwrap_or_default();
+++
+++    // Collect all provider names from proxy-providers
+++    let all_provider_names: Vec<String> = config
+++        .get("proxy-providers")
+++        .and_then(Value::as_mapping)
+++        .map(|map| map.keys().filter_map(Value::as_str).map(String::from).collect())
+++        .unwrap_or_default();
+++
+++    // Determine members of AI分组:
+++    // If user has qualified nodes from test, use them directly.
+++    // If empty (e.g. before first test), include all proxies from profile so user can test any node.
+++    let mut group_proxies: Vec<String> = if !ai_config.nodes.is_empty() {
+++        ai_config.nodes.clone()
+++    } else if !all_proxy_names.is_empty() {
+++        all_proxy_names.clone()
+++    } else {
+++        Vec::new()
+++    };
+++
+++    if !group_proxies.iter().any(|s| s == "DIRECT") {
+++        group_proxies.push("DIRECT".to_string());
+++    }
+++
+++    // 2. Ensure AI分组 exists in proxy-groups
+++    let proxy_val_seq: Vec<Value> = group_proxies.into_iter().map(Value::from).collect();
+++    let provider_val_seq: Vec<Value> = all_provider_names.into_iter().map(Value::from).collect();
+++
+++    let groups_val = config
+++        .entry(Value::from("proxy-groups"))
+++        .or_insert_with(|| Value::Sequence(Vec::new()));
+++
+++    if let Value::Sequence(groups) = groups_val {
+++        let mut found = false;
+++        for group in groups.iter_mut() {
+++            if let Some(map) = group.as_mapping_mut() {
+++                if map.get("name").and_then(Value::as_str) == Some(AI_GROUP_NAME) {
+++                    found = true;
+++                    map.insert(Value::from("proxies"), Value::Sequence(proxy_val_seq.clone()));
+++                    if !provider_val_seq.is_empty() {
+++                        map.insert(Value::from("use"), Value::Sequence(provider_val_seq.clone()));
+++                    }
+++                    break;
+++                }
+++            }
+++        }
+++
+++        if !found {
+++            let mut ai_group_map = Mapping::new();
+++            ai_group_map.insert(Value::from("name"), Value::from(AI_GROUP_NAME));
+++            ai_group_map.insert(Value::from("type"), Value::from("select"));
+++            ai_group_map.insert(Value::from("proxies"), Value::Sequence(proxy_val_seq));
+++            if !provider_val_seq.is_empty() {
+++                ai_group_map.insert(Value::from("use"), Value::Sequence(provider_val_seq));
+++            }
+++            groups.push(Value::Mapping(ai_group_map));
+++            logging!(info, Type::Core, "成功注入 AI分组 到 proxy-groups");
+++        }
+++    }
+++
+++    // 3. Prepend AI rules to rules sequence
+++    let ai_rules = vec![
+++        format!("DOMAIN-SUFFIX,openai.com,{AI_GROUP_NAME}"),
+++        format!("DOMAIN-SUFFIX,chatgpt.com,{AI_GROUP_NAME}"),
+++        format!("DOMAIN-SUFFIX,oaistatic.com,{AI_GROUP_NAME}"),
+++        format!("DOMAIN-SUFFIX,oaiusercontent.com,{AI_GROUP_NAME}"),
+++        format!("DOMAIN-KEYWORD,openai,{AI_GROUP_NAME}"),
+++        format!("DOMAIN-KEYWORD,chatgpt,{AI_GROUP_NAME}"),
+++        format!("DOMAIN-SUFFIX,gemini.google.com,{AI_GROUP_NAME}"),
+++        format!("DOMAIN-SUFFIX,generativelanguage.googleapis.com,{AI_GROUP_NAME}"),
+++        format!("DOMAIN-SUFFIX,bard.google.com,{AI_GROUP_NAME}"),
+++        format!("DOMAIN-SUFFIX,makersuite.google.com,{AI_GROUP_NAME}"),
+++        format!("DOMAIN,ai.google.dev,{AI_GROUP_NAME}"),
+++        format!("DOMAIN-SUFFIX,ippure.com,{AI_GROUP_NAME}"),
+++        format!("GEOSITE,openai,{AI_GROUP_NAME}"),
+++        format!("GEOSITE,google-gemini,{AI_GROUP_NAME}"),
+++    ];
+++
+++    let rules_val = config
+++        .entry(Value::from("rules"))
+++        .or_insert_with(|| Value::Sequence(Vec::new()));
+++
+++    if let Value::Sequence(rules) = rules_val {
+++        let existing_rules: HashSet<String> = rules.iter().filter_map(Value::as_str).map(String::from).collect();
+++
+++        let mut to_prepend = Vec::new();
+++        for rule in ai_rules {
+++            if !existing_rules.contains(&rule) {
+++                to_prepend.push(Value::from(rule));
+++            }
+++        }
+++
+++        if !to_prepend.is_empty() {
+++            to_prepend.append(rules);
+++            *rules = to_prepend;
+++            logging!(debug, Type::Core, "已前置注入 AI 路由规则");
+++        }
+++    }
+++
+++    config
+++}
+++
+++#[cfg(test)]
+++mod tests {
+++    use super::*;
+++
+++    #[tokio::test]
+++    async fn test_enhance_ai_group() {
+++        let mut config = Mapping::new();
+++        config.insert(
+++            Value::from("proxies"),
+++            Value::Sequence(vec![Value::from("Node1"), Value::from("Node2")]),
+++        );
+++        config.insert(Value::from("rules"), Value::Sequence(vec![Value::from("MATCH,DIRECT")]));
+++
+++        let enhanced = enhance_ai_group(config).await;
+++
+++        // 1. Verify proxy-groups contains AI分组
+++        let groups = enhanced
+++            .get(&Value::from("proxy-groups"))
+++            .unwrap()
+++            .as_sequence()
+++            .unwrap();
+++        let ai_group = groups
+++            .iter()
+++            .find(|g| g.get("name").and_then(Value::as_str) == Some("AI分组"));
+++        assert!(ai_group.is_some());
+++
+++        // 2. Verify rules has AI rules prepended
+++        let rules = enhanced.get(&Value::from("rules")).unwrap().as_sequence().unwrap();
+++        assert!(rules.len() > 1);
+++        assert_eq!(rules.last().unwrap().as_str().unwrap(), "MATCH,DIRECT");
+++        assert!(
+++            rules
+++                .iter()
+++                .any(|r| r.as_str() == Some("DOMAIN-SUFFIX,openai.com,AI分组"))
+++        );
+++        assert!(
+++            rules
+++                .iter()
+++                .any(|r| r.as_str() == Some("DOMAIN-SUFFIX,gemini.google.com,AI分组"))
+++        );
+++        assert!(
+++            rules
+++                .iter()
+++                .any(|r| r.as_str() == Some("DOMAIN-SUFFIX,ippure.com,AI分组"))
+++        );
+++    }
+++}
++diff --git a/src-tauri/src/feat/mod.rs b/src-tauri/src/feat/mod.rs
++index 17c3abc..2ab4a0a 100644
++--- a/src-tauri/src/feat/mod.rs
+++++ b/src-tauri/src/feat/mod.rs
++@@ -1,3 +1,4 @@
+++pub mod ai_group;
++ mod backup;
++ mod clash;
++ mod config;
++diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
++index 3fbcc20..bcc7700 100644
++--- a/src-tauri/src/lib.rs
+++++ b/src-tauri/src/lib.rs
++@@ -199,6 +199,10 @@ mod app_init {
++             cmd::get_unlock_items,
++             cmd::check_media_unlock,
++             cmd::check_media_unlock_item,
+++            cmd::get_ai_group_state,
+++            cmd::save_ai_group_nodes,
+++            cmd::check_node_ai_unlock,
+++            cmd::check_node_ippure,
++         ]
++     }
++ }
++diff --git a/src/components/proxy/ai-group/ai-group-badge.tsx b/src/components/proxy/ai-group/ai-group-badge.tsx
++new file mode 100644
++index 0000000..b5cc7a0
++--- /dev/null
+++++ b/src/components/proxy/ai-group/ai-group-badge.tsx
++@@ -0,0 +1,171 @@
+++import { SecurityRounded } from '@mui/icons-material'
+++import {
+++  Box,
+++  CircularProgress,
+++  Stack,
+++  Tooltip,
+++  Typography,
+++  alpha,
+++} from '@mui/material'
+++import { useEffect, useState } from 'react'
+++
+++import {
+++  aiGroupService,
+++  type IpPureInfo,
+++} from '@/services/ai-group-service'
+++
+++interface Props {
+++  nodeName: string
+++  groupName: string
+++}
+++
+++export const AIGroupBadge = ({ nodeName, groupName }: Props) => {
+++  const isAIGroup = groupName === 'AI分组'
+++
+++  const [info, setInfo] = useState<IpPureInfo | undefined>(() =>
+++    isAIGroup ? aiGroupService.getCachedIpPure(nodeName) : undefined,
+++  )
+++  const [loading, setLoading] = useState(() =>
+++    isAIGroup ? aiGroupService.isNodeTesting(nodeName) : false,
+++  )
+++
+++  useEffect(() => {
+++    if (!isAIGroup) return
+++    const unsubscribe = aiGroupService.subscribe(() => {
+++      setInfo(aiGroupService.getCachedIpPure(nodeName))
+++      setLoading(aiGroupService.isNodeTesting(nodeName))
+++    })
+++    return unsubscribe
+++  }, [nodeName, isAIGroup])
+++
+++  // Only render for nodes under AI分组
+++  if (!isAIGroup) {
+++    return null
+++  }
+++
+++  const handleTest = async (e: React.MouseEvent) => {
+++    e.stopPropagation()
+++    e.preventDefault()
+++    if (loading) return
+++    try {
+++      setLoading(true)
+++      const res = await aiGroupService.checkNodeIpPure(nodeName)
+++      setInfo(res)
+++    } catch (err) {
+++      console.error(`[AIGroupBadge] 测分失败 ${nodeName}:`, err)
+++    } finally {
+++      setLoading(false)
+++    }
+++  }
+++
+++  const rating = aiGroupService.getRating(info?.fraudScore)
+++
+++  // 悬浮 Tooltip 内容
+++  const renderTooltipContent = () => {
+++    if (!info) {
+++      return (
+++        <Box sx={{ p: 0.5, fontSize: '12px' }}>
+++          <Typography variant="caption" sx={{ fontWeight: 'bold', display: 'block' }}>
+++            IPPure 纯净度检测
+++          </Typography>
+++          <Typography variant="caption" color="text.secondary">
+++            尚未测试，点击徽章即可测试该节点的 IP 纯净度
+++          </Typography>
+++        </Box>
+++      )
+++    }
+++
+++    const fraud = info.fraudScore ?? 0
+++    const pure = info.pureScore ?? (100 - fraud)
+++    const isRes = info.isResidential
+++    const org = info.asOrganization ?? '-'
+++    const country = info.country ?? info.countryCode ?? '-'
+++    const city = info.city ?? ''
+++    const ip = info.ip ?? '未知'
+++
+++    return (
+++      <Box sx={{ p: 0.75, maxWidth: 280, fontSize: '12px' }}>
+++        <Stack spacing={0.5}>
+++          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.1)', pb: 0.5 }}>
+++            <Typography variant="subtitle2" sx={{ fontWeight: 600, color: rating.color }}>
+++              IPPure 纯净度: {pure} 分
+++            </Typography>
+++            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+++              (欺诈风险分: {fraud})
+++            </Typography>
+++          </Box>
+++          <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+++            <Typography variant="caption" color="text.secondary">出口 IP:</Typography>
+++            <Typography variant="caption" sx={{ fontFamily: 'monospace', fontWeight: 500 }}>{ip}</Typography>
+++          </Box>
+++          <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+++            <Typography variant="caption" color="text.secondary">地区:</Typography>
+++            <Typography variant="caption">{country} {city}</Typography>
+++          </Box>
+++          <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+++            <Typography variant="caption" color="text.secondary">网络/ASN:</Typography>
+++            <Typography variant="caption" sx={{ maxWidth: 160, textAlign: 'right', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+++              {org}
+++            </Typography>
+++          </Box>
+++          <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+++            <Typography variant="caption" color="text.secondary">IP 类型:</Typography>
+++            <Typography variant="caption" sx={{ fontWeight: 500, color: isRes ? '#4caf50' : '#ff9800' }}>
+++              {isRes === true ? '原生住宅 IP (Residential)' : isRes === false ? '机房数据中心 IP (Datacenter)' : '未知'}
+++            </Typography>
+++          </Box>
+++          {info.checkTime ? (
+++            <Box sx={{ display: 'flex', justifyContent: 'space-between', pt: 0.25 }}>
+++              <Typography variant="caption" color="text.disabled">检测时间:</Typography>
+++              <Typography variant="caption" color="text.disabled">{info.checkTime}</Typography>
+++            </Box>
+++          ) : null}
+++          <Typography variant="caption" sx={{ color: 'primary.light', pt: 0.5, textAlign: 'center', cursor: 'pointer' }}>
+++            点击重新测分
+++          </Typography>
+++        </Stack>
+++      </Box>
+++    )
+++  }
+++
+++  return (
+++    <Tooltip title={renderTooltipContent()} arrow placement="top">
+++      <Box
+++        onClick={handleTest}
+++        sx={{
+++          display: 'inline-flex',
+++          alignItems: 'center',
+++          gap: 0.5,
+++          cursor: 'pointer',
+++          px: 0.75,
+++          py: 0.2,
+++          mr: 1,
+++          borderRadius: 1,
+++          backgroundColor: rating.bgColor,
+++          border: `1px solid ${alpha(rating.color, 0.3)}`,
+++          color: rating.color,
+++          fontSize: '11px',
+++          fontWeight: 600,
+++          transition: 'all 0.2s ease',
+++          '&:hover': {
+++            backgroundColor: alpha(rating.color, 0.22),
+++            borderColor: rating.color,
+++          },
+++        }}
+++      >
+++        {loading ? (
+++          <CircularProgress size={10} color="inherit" thickness={6} />
+++        ) : (
+++          <SecurityRounded sx={{ fontSize: 13 }} />
+++        )}
+++        <Typography component="span" sx={{ fontSize: '11px', fontWeight: 600, color: 'inherit' }}>
+++          {loading
+++            ? '测分中'
+++            : info?.fraudScore !== undefined
+++              ? `纯净度 ${rating.score}`
+++              : '测纯净度'}
+++        </Typography>
+++      </Box>
+++    </Tooltip>
+++  )
+++}
++diff --git a/src/components/proxy/ai-group/ai-group-toolbar.tsx b/src/components/proxy/ai-group/ai-group-toolbar.tsx
++new file mode 100644
++index 0000000..5d7e7dc
++--- /dev/null
+++++ b/src/components/proxy/ai-group/ai-group-toolbar.tsx
++@@ -0,0 +1,576 @@
+++import {
+++  AutoAwesomeRounded,
+++  CloseRounded,
+++  PlayArrowRounded,
+++  SecurityRounded,
+++  StopRounded,
+++} from '@mui/icons-material'
+++import {
+++  Alert,
+++  Box,
+++  Button,
+++  Chip,
+++  CircularProgress,
+++  Dialog,
+++  DialogActions,
+++  DialogContent,
+++  DialogTitle,
+++  IconButton,
+++  LinearProgress,
+++  List,
+++  ListItem,
+++  ListItemText,
+++  Stack,
+++  Typography,
+++  alpha,
+++  useTheme,
+++} from '@mui/material'
+++import { useCallback, useRef, useState } from 'react'
+++
+++import { useProxiesData } from '@/providers/app-data-context'
+++import {
+++  aiGroupService,
+++  type AiUnlockResult,
+++  type IpPureInfo,
+++} from '@/services/ai-group-service'
+++import { enhanceProfiles } from '@/services/cmds'
+++import { showNotice } from '@/services/notice-service'
+++import type { ProxyGroupView, ResolvedProxyMember } from '@/types/proxy-view'
+++
+++interface Props {
+++  group: ProxyGroupView
+++  allMembers?: ResolvedProxyMember[]
+++  onRefresh?: () => void
+++}
+++
+++interface TestItemState {
+++  nodeName: string
+++  status: 'pending' | 'testing' | 'done' | 'failed'
+++  aiResult?: AiUnlockResult
+++  ippureResult?: IpPureInfo
+++}
+++
+++export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
+++  const theme = useTheme()
+++  const { proxyView } = useProxiesData()
+++
+++  const [openModal, setOpenModal] = useState(false)
+++  const [modalMode, setModalMode] = useState<'ai' | 'ippure'>('ai')
+++  const [isRunning, setIsRunning] = useState(false)
+++  const abortControllerRef = useRef<boolean>(false)
+++
+++  const [testList, setTestList] = useState<TestItemState[]>([])
+++  const [currentIndex, setCurrentIndex] = useState(0)
+++
+++  // 获取可测试的节点名称列表
+++  const getCandidateNodes = useCallback(() => {
+++    // 1. 优先从 proxyView.records 中取真实节点名称 (注意: key 是内部 recordId 如 c:53，n.name 才是真实节点名称)
+++    if (proxyView?.records) {
+++      const names = Object.values(proxyView.records)
+++        .map((n) => n.name)
+++        .filter(
+++          (n) =>
+++            Boolean(n) &&
+++            n !== 'DIRECT' &&
+++            n !== 'REJECT' &&
+++            n !== 'GLOBAL' &&
+++            n !== 'AI分组',
+++        )
+++      const unique = Array.from(new Set(names))
+++      if (unique.length > 0) return unique
+++    }
+++    // 2. 如果 allMembers 存在
+++    if (allMembers && allMembers.length > 0) {
+++      const names = allMembers
+++        .map((m) => m.ref.name)
+++        .filter(
+++          (n) =>
+++            Boolean(n) &&
+++            n !== 'DIRECT' &&
+++            n !== 'REJECT' &&
+++            n !== 'GLOBAL' &&
+++            n !== 'AI分组',
+++        )
+++      const unique = Array.from(new Set(names))
+++      if (unique.length > 0) return unique
+++    }
+++    // 3. 否则从所有分组收集节点名称
+++    if (proxyView?.groups) {
+++      const groupNodes = proxyView.groups
+++        .filter((g) => g.name !== 'AI分组' && g.name !== 'GLOBAL')
+++        .flatMap((g) => g.members.map((m) => m.name))
+++        .filter(
+++          (n) =>
+++            Boolean(n) &&
+++            n !== 'DIRECT' &&
+++            n !== 'REJECT' &&
+++            n !== 'GLOBAL' &&
+++            n !== 'AI分组',
+++        )
+++      const unique = Array.from(new Set(groupNodes))
+++      if (unique.length > 0) return unique
+++    }
+++    // 4. 兜底当前组的成员
+++    return group.members
+++      .map((m) => m.name)
+++      .filter((n) => n && n !== 'DIRECT' && n !== 'REJECT' && n !== 'AI分组')
+++  }, [allMembers, group.members, proxyView?.groups, proxyView?.records])
+++
+++  // 打开 AI 测试弹窗
+++  const handleOpenAiTest = () => {
+++    const candidates = getCandidateNodes()
+++    if (candidates.length === 0) {
+++      showNotice.error('未找到可用代理节点以进行测试')
+++      return
+++    }
+++    setModalMode('ai')
+++    setTestList(
+++      candidates.map((nodeName) => ({
+++        nodeName,
+++        status: 'pending',
+++      })),
+++    )
+++    setCurrentIndex(0)
+++    setOpenModal(true)
+++  }
+++
+++  // 打开 IPPure 纯净度检测弹窗 (只测 AI 分组下的节点)
+++  const handleOpenIpPureTest = () => {
+++    const aiMembers = group.members
+++      .map((m) => m.name)
+++      .filter((n) => n && n !== 'DIRECT' && n !== 'REJECT')
+++
+++    if (aiMembers.length === 0) {
+++      showNotice.error('AI 分组下暂无节点，请先进行 AI 节点测试以筛选可用节点')
+++      return
+++    }
+++
+++    setModalMode('ippure')
+++    setTestList(
+++      aiMembers.map((nodeName) => ({
+++        nodeName,
+++        status: 'pending',
+++        ippureResult: aiGroupService.getCachedIpPure(nodeName),
+++      })),
+++    )
+++    setCurrentIndex(0)
+++    setOpenModal(true)
+++  }
+++
+++  // 执行测试循环
+++  const startTesting = async () => {
+++    if (testList.length === 0) return
+++    setIsRunning(true)
+++    abortControllerRef.current = false
+++
+++    const updatedList = [...testList]
+++
+++    for (let i = 0; i < updatedList.length; i++) {
+++      if (abortControllerRef.current) break
+++
+++      setCurrentIndex(i)
+++      updatedList[i].status = 'testing'
+++      setTestList([...updatedList])
+++
+++      const nodeName = updatedList[i].nodeName
+++
+++      try {
+++        if (modalMode === 'ai') {
+++          const aiRes = await aiGroupService.checkNodeAiUnlock(nodeName)
+++          updatedList[i].aiResult = aiRes
+++          updatedList[i].status = 'done'
+++        } else {
+++          const ipRes = await aiGroupService.checkNodeIpPure(nodeName)
+++          updatedList[i].ippureResult = ipRes
+++          updatedList[i].status = 'done'
+++        }
+++      } catch (err) {
+++        console.error(`测试节点 ${nodeName} 失败:`, err)
+++        updatedList[i].status = 'failed'
+++      }
+++
+++      setTestList([...updatedList])
+++      // 稍微间隔，避免请求过密
+++      await new Promise((r) => setTimeout(r, 200))
+++    }
+++
+++    setIsRunning(false)
+++
+++    // 如果是 AI 测试完成，自动筛选合格节点并同步
+++    if (modalMode === 'ai' && !abortControllerRef.current) {
+++      const qualified = updatedList
+++        .filter((item) => item.aiResult?.qualified)
+++        .map((item) => item.nodeName)
+++
+++      if (qualified.length > 0) {
+++        try {
+++          await aiGroupService.saveAiNodes(qualified)
+++          await enhanceProfiles()
+++          onRefresh?.()
+++          showNotice.success(
+++            `测试完成！已自动将 ${qualified.length} 个合格节点同步到 AI 分组`,
+++          )
+++        } catch (e) {
+++          console.error('自动同步 AI 节点失败:', e)
+++        }
+++      } else {
+++        showNotice.info('测试完成，未发现同时解锁 ChatGPT 与 Gemini 的节点')
+++      }
+++    }
+++  }
+++
+++  const stopTesting = () => {
+++    abortControllerRef.current = true
+++    setIsRunning(false)
+++  }
+++
+++  // 手动应用已选/合格节点到 AI 分组
+++  const handleApplyQualified = async () => {
+++    const qualified = testList
+++      .filter((item) => item.aiResult?.qualified)
+++      .map((item) => item.nodeName)
+++
+++    if (qualified.length === 0) {
+++      showNotice.error('当前无合格节点可加入')
+++      return
+++    }
+++
+++    try {
+++      await aiGroupService.saveAiNodes(qualified)
+++      await enhanceProfiles()
+++      onRefresh?.()
+++      showNotice.success(`已保存 ${qualified.length} 个节点到 AI 分组`)
+++      setOpenModal(false)
+++    } catch (err: any) {
+++      showNotice.error('保存 AI 节点失败', err)
+++    }
+++  }
+++
+++  const completedCount = testList.filter(
+++    (item) => item.status === 'done' || item.status === 'failed',
+++  ).length
+++  const qualifiedCount = testList.filter(
+++    (item) => item.aiResult?.qualified,
+++  ).length
+++  const progressPercent =
+++    testList.length > 0 ? (completedCount / testList.length) * 100 : 0
+++
+++  return (
+++    <>
+++      <Stack
+++        direction="row"
+++        spacing={0.75}
+++        sx={{ ml: 1, alignItems: 'center' }}
+++      >
+++        <Button
+++          size="small"
+++          variant="contained"
+++          color="primary"
+++          onClick={handleOpenAiTest}
+++          startIcon={<AutoAwesomeRounded fontSize="small" />}
+++          sx={{
+++            fontSize: '12px',
+++            textTransform: 'none',
+++            px: 1.25,
+++            py: 0.25,
+++            height: '28px',
+++            fontWeight: 600,
+++            boxShadow: 'none',
+++            borderRadius: 1.5,
+++          }}
+++        >
+++          AI 节点测试
+++        </Button>
+++
+++        <Button
+++          size="small"
+++          variant="outlined"
+++          color="inherit"
+++          onClick={handleOpenIpPureTest}
+++          startIcon={<SecurityRounded fontSize="small" color="info" />}
+++          sx={{
+++            fontSize: '12px',
+++            textTransform: 'none',
+++            px: 1.25,
+++            py: 0.25,
+++            height: '28px',
+++            fontWeight: 500,
+++            borderRadius: 1.5,
+++          }}
+++        >
+++          测纯净度
+++        </Button>
+++      </Stack>
+++
+++      <Dialog
+++        open={openModal}
+++        onClose={isRunning ? undefined : () => setOpenModal(false)}
+++        maxWidth="sm"
+++        fullWidth
+++        slotProps={{
+++          paper: {
+++            sx: { borderRadius: 2, p: 1 },
+++          },
+++        }}
+++      >
+++        <DialogTitle
+++          sx={{
+++            display: 'flex',
+++            alignItems: 'center',
+++            justifyContent: 'space-between',
+++            pb: 1,
+++          }}
+++        >
+++          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+++            {modalMode === 'ai' ? (
+++              <AutoAwesomeRounded color="primary" />
+++            ) : (
+++              <SecurityRounded color="info" />
+++            )}
+++            <Typography variant="h6" sx={{ fontWeight: 600, fontSize: '18px' }}>
+++              {modalMode === 'ai'
+++                ? 'AI 专用节点测试 (GPT & Gemini)'
+++                : 'IPPure 节点纯净度检测'}
+++            </Typography>
+++          </Box>
+++          <IconButton
+++            size="small"
+++            disabled={isRunning}
+++            onClick={() => setOpenModal(false)}
+++          >
+++            <CloseRounded />
+++          </IconButton>
+++        </DialogTitle>
+++
+++        <DialogContent dividers sx={{ pt: 1.5 }}>
+++          {modalMode === 'ai' ? (
+++            <Alert severity="info" sx={{ mb: 2, fontSize: '13px' }}>
+++              测试候选节点是否解锁 <b>ChatGPT Web</b> 与 <b>Google Gemini</b>
+++              。测试完成后，支持上述两项服务的节点将<b>自动加入【AI分组】</b>
+++              ，且规则会自动将 AI 流量路由至该组。
+++            </Alert>
+++          ) : (
+++            <Alert severity="info" sx={{ mb: 2, fontSize: '13px' }}>
+++              通过 <b>https://my.ippure.com/v1/info</b> 检测 <b>AI分组下节点</b>{' '}
+++              的出口 IP 风险欺诈分、住宅/机房属性和归属地。
+++            </Alert>
+++          )}
+++
+++          {/* 进度条 */}
+++          <Box sx={{ mb: 2 }}>
+++            <Box
+++              sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}
+++            >
+++              <Typography variant="caption" color="text.secondary">
+++                检测进度: {completedCount} / {testList.length}
+++              </Typography>
+++              {modalMode === 'ai' && (
+++                <Typography
+++                  variant="caption"
+++                  sx={{ fontWeight: 600, color: 'success.main' }}
+++                >
+++                  合格节点: {qualifiedCount}
+++                </Typography>
+++              )}
+++            </Box>
+++            <LinearProgress
+++              variant="determinate"
+++              value={progressPercent}
+++              sx={{ height: 6, borderRadius: 3 }}
+++            />
+++          </Box>
+++
+++          {/* 节点检测列表 */}
+++          <List
+++            dense
+++            disablePadding
+++            sx={{
+++              maxHeight: 340,
+++              overflowY: 'auto',
+++              border: '1px solid rgba(128,128,128,0.15)',
+++              borderRadius: 1.5,
+++              p: 0.5,
+++            }}
+++          >
+++            {testList.map((item, idx) => {
+++              const rating = aiGroupService.getRating(
+++                item.ippureResult?.fraudScore,
+++              )
+++              return (
+++                <ListItem
+++                  key={item.nodeName}
+++                  sx={{
+++                    borderRadius: 1,
+++                    mb: 0.5,
+++                    bgcolor:
+++                      idx === currentIndex && isRunning
+++                        ? alpha(theme.palette.primary.main, 0.08)
+++                        : 'transparent',
+++                  }}
+++                >
+++                  <ListItemText
+++                    primary={
+++                      <Typography
+++                        variant="body2"
+++                        sx={{ fontWeight: 500, fontSize: '13px' }}
+++                      >
+++                        {item.nodeName}
+++                      </Typography>
+++                    }
+++                    secondary={
+++                      modalMode === 'ai' ? (
+++                        item.aiResult ? (
+++                          <Box
+++                            sx={{
+++                              display: 'flex',
+++                              gap: 1,
+++                              mt: 0.25,
+++                              fontSize: '11px',
+++                            }}
+++                          >
+++                            <span>
+++                              ChatGPT:{' '}
+++                              <b
+++                                style={{
+++                                  color: item.aiResult.gptOk
+++                                    ? '#2e7d32'
+++                                    : '#d32f2f',
+++                                }}
+++                              >
+++                                {item.aiResult.gptOk
+++                                  ? `成功 ${item.aiResult.gptRegion || ''}`
+++                                  : item.aiResult.gptStatus}
+++                              </b>
+++                            </span>
+++                            <span>
+++                              Gemini:{' '}
+++                              <b
+++                                style={{
+++                                  color: item.aiResult.geminiOk
+++                                    ? '#2e7d32'
+++                                    : '#d32f2f',
+++                                }}
+++                              >
+++                                {item.aiResult.geminiOk
+++                                  ? `成功 ${item.aiResult.geminiRegion || ''}`
+++                                  : item.aiResult.geminiStatus}
+++                              </b>
+++                            </span>
+++                          </Box>
+++                        ) : null
+++                      ) : item.ippureResult ? (
+++                        <Box
+++                          sx={{
+++                            display: 'flex',
+++                            gap: 1,
+++                            mt: 0.25,
+++                            fontSize: '11px',
+++                          }}
+++                        >
+++                          <span>IP: {item.ippureResult.ip}</span>
+++                          <span>
+++                            欺诈分: <b>{item.ippureResult.fraudScore ?? '-'}</b>
+++                          </span>
+++                          <span>
+++                            {item.ippureResult.isResidential
+++                              ? '原生住宅'
+++                              : '数据中心'}
+++                          </span>
+++                        </Box>
+++                      ) : null
+++                    }
+++                  />
+++
+++                  {/* 状态徽章 */}
+++                  {item.status === 'testing' && (
+++                    <CircularProgress size={16} thickness={5} sx={{ mr: 1 }} />
+++                  )}
+++                  {item.status === 'done' && modalMode === 'ai' && (
+++                    <Chip
+++                      size="small"
+++                      label={item.aiResult?.qualified ? '合格' : '不合格'}
+++                      color={item.aiResult?.qualified ? 'success' : 'default'}
+++                      variant={item.aiResult?.qualified ? 'filled' : 'outlined'}
+++                      sx={{ height: 22, fontSize: '11px', fontWeight: 600 }}
+++                    />
+++                  )}
+++                  {item.status === 'done' && modalMode === 'ippure' && (
+++                    <Chip
+++                      size="small"
+++                      label={`纯净度 ${rating.score}`}
+++                      sx={{
+++                        height: 22,
+++                        fontSize: '11px',
+++                        fontWeight: 600,
+++                        bgcolor: rating.bgColor,
+++                        color: rating.color,
+++                        border: `1px solid ${alpha(rating.color, 0.3)}`,
+++                      }}
+++                    />
+++                  )}
+++                  {item.status === 'failed' && (
+++                    <Chip
+++                      size="small"
+++                      label="失败"
+++                      color="error"
+++                      variant="outlined"
+++                      sx={{ height: 22, fontSize: '11px' }}
+++                    />
+++                  )}
+++                </ListItem>
+++              )
+++            })}
+++          </List>
+++        </DialogContent>
+++
+++        <DialogActions sx={{ p: 1.5, justifyContent: 'space-between' }}>
+++          <Box>
+++            {modalMode === 'ai' && qualifiedCount > 0 && !isRunning && (
+++              <Button
+++                variant="contained"
+++                color="success"
+++                size="small"
+++                onClick={handleApplyQualified}
+++              >
+++                应用 {qualifiedCount} 个节点到 AI 分组
+++              </Button>
+++            )}
+++          </Box>
+++
+++          <Stack direction="row" spacing={1}>
+++            {isRunning ? (
+++              <Button
+++                variant="outlined"
+++                color="error"
+++                size="small"
+++                onClick={stopTesting}
+++                startIcon={<StopRounded />}
+++              >
+++                停止测试
+++              </Button>
+++            ) : (
+++              <Button
+++                variant="contained"
+++                color="primary"
+++                size="small"
+++                onClick={startTesting}
+++                startIcon={<PlayArrowRounded />}
+++              >
+++                {completedCount > 0 ? '重新开始' : '开始测试'}
+++              </Button>
+++            )}
+++            <Button
+++              variant="outlined"
+++              color="inherit"
+++              size="small"
+++              disabled={isRunning}
+++              onClick={() => setOpenModal(false)}
+++            >
+++              关闭
+++            </Button>
+++          </Stack>
+++        </DialogActions>
+++      </Dialog>
+++    </>
+++  )
+++}
++diff --git a/src/components/proxy/ai-group/index.ts b/src/components/proxy/ai-group/index.ts
++new file mode 100644
++index 0000000..d5f1aa6
++--- /dev/null
+++++ b/src/components/proxy/ai-group/index.ts
++@@ -0,0 +1,2 @@
+++export { AIGroupBadge } from './ai-group-badge'
+++export { AIGroupToolbar } from './ai-group-toolbar'
++diff --git a/src/components/proxy/proxy-item.tsx b/src/components/proxy/proxy-item.tsx
++index 7b279c3..878f130 100644
++--- a/src/components/proxy/proxy-item.tsx
+++++ b/src/components/proxy/proxy-item.tsx
++@@ -20,6 +20,7 @@ import {
++   type ProxyGroupView,
++   type ResolvedProxyMember,
++ } from '@/types/proxy-view'
+++import { AIGroupBadge } from './ai-group'
++ 
++ interface Props {
++   group: ProxyGroupView
++@@ -139,6 +140,10 @@ export const ProxyItem = (props: Props) => {
++             display: isPreset ? 'none' : '',
++           }}
++         >
+++          {group.name === 'AI分组' && !unresolved && (
+++            <AIGroupBadge nodeName={name} groupName={group.name} />
+++          )}
+++
++           {!unresolved && delayValue === -2 && (
++             <Widget>
++               <BaseLoading />
++diff --git a/src/components/proxy/proxy-render.tsx b/src/components/proxy/proxy-render.tsx
++index 3f4b08b..73b9bde 100644
++--- a/src/components/proxy/proxy-render.tsx
+++++ b/src/components/proxy/proxy-render.tsx
++@@ -25,6 +25,7 @@ import { ProxyGroupTools } from './proxy-group-tools'
++ import { ProxyHead } from './proxy-head'
++ import { ProxyItem } from './proxy-item'
++ import { ProxyItemMini } from './proxy-item-mini'
+++import { AIGroupToolbar } from './ai-group'
++ import type { HeadState } from './use-head-state'
++ import type { IRenderItem } from './use-render-list'
++ 
++@@ -180,6 +181,9 @@ export const ProxyRender = memo(function ProxyRender(props: RenderProps) {
++                   minWidth: 0,
++                 }}
++               >
+++                {group.name === 'AI分组' && (
+++                  <AIGroupToolbar group={group} />
+++                )}
++                 <ProxyGroupTools
++                   url={group.testUrl}
++                   groupName={group.name}
++diff --git a/src/services/ai-group-service.ts b/src/services/ai-group-service.ts
++new file mode 100644
++index 0000000..d4f95cb
++--- /dev/null
+++++ b/src/services/ai-group-service.ts
++@@ -0,0 +1,227 @@
+++import { invoke } from '@tauri-apps/api/core'
+++
+++export interface IpPureInfo {
+++  ip?: string
+++  asn?: number
+++  asOrganization?: string
+++  country?: string
+++  countryCode?: string
+++  region?: string
+++  city?: string
+++  fraudScore?: number
+++  isResidential?: boolean
+++  pureScore?: number
+++  checkTime?: string
+++  status?: string
+++}
+++
+++export interface AiUnlockResult {
+++  nodeName: string
+++  gptOk: boolean
+++  gptStatus: string
+++  gptRegion?: string | null
+++  geminiOk: boolean
+++  geminiStatus: string
+++  geminiRegion?: string | null
+++  qualified: boolean
+++}
+++
+++export interface AiGroupConfig {
+++  enabled: boolean
+++  nodes: string[]
+++  ippureCache: Record<string, IpPureInfo>
+++}
+++
+++const STORAGE_KEY_IPPURE = 'clash_verge_ippure_cache'
+++const STORAGE_KEY_AI_NODES = 'clash_verge_ai_nodes'
+++
+++type Listener = () => void
+++
+++class AiGroupService {
+++  private ippureCache: Map<string, IpPureInfo> = new Map()
+++  private aiNodes: Set<string> = new Set()
+++  private listeners: Set<Listener> = new Set()
+++  private testingNodes: Set<string> = new Set()
+++
+++  constructor() {
+++    this.loadFromStorage()
+++    // Sync with backend on startup
+++    void this.syncFromBackend()
+++  }
+++
+++  private loadFromStorage() {
+++    try {
+++      const savedIpPure = localStorage.getItem(STORAGE_KEY_IPPURE)
+++      if (savedIpPure) {
+++        const parsed = JSON.parse(savedIpPure) as Record<string, IpPureInfo>
+++        Object.entries(parsed).forEach(([k, v]) => this.ippureCache.set(k, v))
+++      }
+++      const savedNodes = localStorage.getItem(STORAGE_KEY_AI_NODES)
+++      if (savedNodes) {
+++        const parsed = JSON.parse(savedNodes) as string[]
+++        parsed.forEach((n) => this.aiNodes.add(n))
+++      }
+++    } catch (e) {
+++      console.error('[AiGroupService] 无法从 localStorage 加载缓存:', e)
+++    }
+++  }
+++
+++  private saveToStorage() {
+++    try {
+++      const obj: Record<string, IpPureInfo> = {}
+++      this.ippureCache.forEach((v, k) => {
+++        obj[k] = v
+++      })
+++      localStorage.setItem(STORAGE_KEY_IPPURE, JSON.stringify(obj))
+++      localStorage.setItem(
+++        STORAGE_KEY_AI_NODES,
+++        JSON.stringify(Array.from(this.aiNodes)),
+++      )
+++    } catch (e) {
+++      console.error('[AiGroupService] 保存缓存失败:', e)
+++    }
+++  }
+++
+++  public subscribe(listener: Listener): () => void {
+++    this.listeners.add(listener)
+++    return () => this.listeners.delete(listener)
+++  }
+++
+++  private notify() {
+++    this.listeners.forEach((fn) => {
+++      try {
+++        fn()
+++      } catch (err) {
+++        console.error('[AiGroupService] 监听器通知失败:', err)
+++      }
+++    })
+++  }
+++
+++  public async syncFromBackend(): Promise<AiGroupConfig | null> {
+++    try {
+++      const state = await invoke<AiGroupConfig>('get_ai_group_state')
+++      if (state) {
+++        if (Array.isArray(state.nodes) && state.nodes.length > 0) {
+++          this.aiNodes = new Set(state.nodes)
+++        }
+++        if (state.ippureCache) {
+++          Object.entries(state.ippureCache).forEach(([k, v]) => {
+++            this.ippureCache.set(k, v)
+++          })
+++        }
+++        this.saveToStorage()
+++        this.notify()
+++      }
+++      return state
+++    } catch (err) {
+++      console.warn('[AiGroupService] 获取 AI 分组后端状态失败:', err)
+++      return null
+++    }
+++  }
+++
+++  public getCachedIpPure(nodeName: string): IpPureInfo | undefined {
+++    return this.ippureCache.get(nodeName)
+++  }
+++
+++  public isNodeTesting(nodeName: string): boolean {
+++    return this.testingNodes.has(nodeName)
+++  }
+++
+++  public isAiNode(nodeName: string): boolean {
+++    return this.aiNodes.has(nodeName)
+++  }
+++
+++  public getAiNodes(): string[] {
+++    return Array.from(this.aiNodes)
+++  }
+++
+++  public async saveAiNodes(nodes: string[]): Promise<void> {
+++    this.aiNodes = new Set(nodes)
+++    this.saveToStorage()
+++    this.notify()
+++    await invoke('save_ai_group_nodes', { nodes })
+++  }
+++
+++  public async checkNodeAiUnlock(nodeName: string): Promise<AiUnlockResult> {
+++    this.testingNodes.add(nodeName)
+++    this.notify()
+++    try {
+++      const res = await invoke<AiUnlockResult>('check_node_ai_unlock', {
+++        nodeName,
+++      })
+++      return res
+++    } finally {
+++      this.testingNodes.delete(nodeName)
+++      this.notify()
+++    }
+++  }
+++
+++  public async checkNodeIpPure(nodeName: string): Promise<IpPureInfo> {
+++    this.testingNodes.add(nodeName)
+++    this.notify()
+++    try {
+++      const res = await invoke<IpPureInfo>('check_node_ippure', { nodeName })
+++      if (res) {
+++        this.ippureCache.set(nodeName, res)
+++        this.saveToStorage()
+++      }
+++      return res
+++    } finally {
+++      this.testingNodes.delete(nodeName)
+++      this.notify()
+++    }
+++  }
+++
+++  /**
+++   * 计算纯净度评级与对应颜色
+++   */
+++  public getRating(fraudScore?: number): {
+++    score: number
+++    label: string
+++    color: string
+++    bgColor: string
+++  } {
+++    if (fraudScore === undefined || fraudScore === null) {
+++      return {
+++        score: -1,
+++        label: '未知',
+++        color: '#9e9e9e',
+++        bgColor: 'rgba(158, 158, 158, 0.12)',
+++      }
+++    }
+++
+++    const pureScore = Math.max(0, 100 - fraudScore)
+++    if (fraudScore <= 15) {
+++      return {
+++        score: pureScore,
+++        label: '极佳 (低风险)',
+++        color: '#2e7d32',
+++        bgColor: 'rgba(46, 125, 50, 0.12)',
+++      }
+++    }
+++    if (fraudScore <= 40) {
+++      return {
+++        score: pureScore,
+++        label: '良好 (中低风险)',
+++        color: '#0288d1',
+++        bgColor: 'rgba(2, 136, 209, 0.12)',
+++      }
+++    }
+++    if (fraudScore <= 70) {
+++      return {
+++        score: pureScore,
+++        label: '一般 (中等风险)',
+++        color: '#ed6c02',
+++        bgColor: 'rgba(237, 108, 2, 0.12)',
+++      }
+++    }
+++    return {
+++      score: pureScore,
+++      label: '高风险',
+++      color: '#d32f2f',
+++      bgColor: 'rgba(211, 47, 47, 0.12)',
+++    }
+++  }
+++}
+++
+++export const aiGroupService = new AiGroupService()
+diff --git a/scripts/update-upstream.sh b/scripts/update-upstream.sh
+new file mode 100755
+index 0000000..a06af8f
+--- /dev/null
++++ b/scripts/update-upstream.sh
+@@ -0,0 +1,53 @@
++#!/usr/bin/env bash
++set -e
++
++echo "========================================================"
++echo "    Clash Verge Rev - AI 功能模块上游代码安全更新助手    "
++echo "========================================================"
++
++# 1. 检查未提交文件并暂存
++STASHED=0
++if ! git diff --quiet || ! git diff --cached --quiet; then
++    echo "📦 检测到工作区有未提交的代码，正在自动暂存 (git stash)..."
++    git stash push -m "ai-group-auto-stash-$(date +%Y%m%d%H%M%S)"
++    STASHED=1
++fi
++
++# 2. 获取远程最新更新
++CURRENT_BRANCH=$(git branch --show-current)
++echo "🌿 当前分支: $CURRENT_BRANCH"
++echo "🔄 正在从远程仓库拉取最新变更 (git fetch origin)..."
++git fetch origin
++
++# 判断上游主分支是 dev 还是 main
++UPSTREAM_BRANCH="origin/dev"
++if ! git rev-parse --verify origin/dev >/dev/null 2>&1; then
++    UPSTREAM_BRANCH="origin/main"
++fi
++
++echo "🚀 正在将最新上游代码 ($UPSTREAM_BRANCH) 变基 (rebase) 到当前分支..."
++if git rebase "$UPSTREAM_BRANCH"; then
++    echo "✅ 成功无缝合并上游最新代码！"
++else
++    echo "⚠️ 自动合并遇到冲突。"
++    echo "💡 提示：所有 AI 功能核心代码都在独立文件中，如果发生小冲突，只需保留当前分支内容。"
++    echo "   或者执行取消变基后重新应用补丁："
++    echo "   git rebase --abort"
++    echo "   git apply patches/ai-group-feature.patch"
++    exit 1
++fi
++
++# 3. 恢复工作区修改
++if [ "$STASHED" -eq 1 ]; then
++    echo "📥 正在恢复之前未提交的修改..."
++    git stash pop || true
++fi
++
++# 4. 自动刷新独立 Patch 备份文件
++echo "💾 正在自动更新 patches/ai-group-feature.patch 备份..."
++mkdir -p patches
++git diff "$UPSTREAM_BRANCH" > patches/ai-group-feature.patch 2>/dev/null || true
++
++echo "========================================================"
++echo "🎉 代码更新已完成！您的【AI 分组】与【IPPure 检测】功能正常保留。"
++echo "========================================================"
+diff --git a/src-tauri/src/cmd/ai_group.rs b/src-tauri/src/cmd/ai_group.rs
+new file mode 100644
+index 0000000..9223341
+--- /dev/null
++++ b/src-tauri/src/cmd/ai_group.rs
+@@ -0,0 +1,170 @@
++use anyhow::Result;
++use clash_verge_logging::{Type, logging};
++use reqwest::{Client, Proxy};
++use serde::{Deserialize, Serialize};
++use std::time::Duration;
++use tauri::command;
++
++use crate::{
++    cmd::{CmdResult, CommandFailure},
++    core::handle::Handle,
++    feat::ai_group::{AI_GROUP_NAME, AiGroupConfig, IpPureInfo, get_ai_group_config, save_ai_group_config},
++};
++
++#[derive(Debug, Clone, Serialize, Deserialize)]
++#[serde(rename_all = "camelCase")]
++pub struct AiUnlockResult {
++    pub node_name: String,
++    pub gpt_ok: bool,
++    pub gpt_status: String,
++    pub gpt_region: Option<String>,
++    pub gemini_ok: bool,
++    pub gemini_status: String,
++    pub gemini_region: Option<String>,
++    pub qualified: bool,
++}
++
++#[derive(Debug, Clone, Deserialize)]
++#[serde(rename_all = "camelCase")]
++struct IpPureApiResponse {
++    pub ip: Option<String>,
++    pub asn: Option<u32>,
++    pub as_organization: Option<String>,
++    pub country: Option<String>,
++    pub country_code: Option<String>,
++    pub region: Option<String>,
++    pub city: Option<String>,
++    pub fraud_score: Option<u32>,
++    pub is_residential: Option<bool>,
++}
++
++async fn create_proxy_client(timeout_secs: u64) -> Result<Client, CommandFailure> {
++    let port = crate::config::MixedPort::effective().await;
++    let proxy = Proxy::all(format!("http://127.0.0.1:{port}"))
++        .map_err(|e| CommandFailure::plain(format!("创建本地代理客户端失败: {e}")))?;
++
++    Client::builder()
++        .use_rustls_tls()
++        .http1_only()
++        .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36")
++        .danger_accept_invalid_certs(true)
++        .danger_accept_invalid_hostnames(true)
++        .timeout(Duration::from_secs(timeout_secs))
++        .proxy(proxy)
++        .build()
++        .map_err(|e| CommandFailure::plain(format!("创建HTTP客户端失败: {e}")))
++}
++
++#[command]
++pub async fn get_ai_group_state() -> CmdResult<AiGroupConfig> {
++    Ok(get_ai_group_config().await)
++}
++
++#[command]
++pub async fn save_ai_group_nodes(nodes: Vec<String>) -> CmdResult<()> {
++    let mut config = get_ai_group_config().await;
++    config.nodes = nodes;
++    save_ai_group_config(&config)
++        .await
++        .map_err(|e| CommandFailure::plain(format!("保存 AI 节点失败: {e}")))?;
++
++    // Trigger config enhancement to re-render runtime.yaml and hot-reload Mihomo
++    if let Err(e) = crate::feat::enhance_profiles().await {
++        logging!(warn, Type::Core, "刷新内核配置以更新 AI 分组失败: {e}");
++    } else {
++        Handle::refresh_clash();
++    }
++
++    Ok(())
++}
++
++#[command]
++pub async fn check_node_ai_unlock(node_name: String) -> CmdResult<AiUnlockResult> {
++    // 1. Switch AI分组 to the specified candidate node
++    let _ = Handle::mihomo().select_node_for_group(AI_GROUP_NAME, &node_name).await;
++
++    // Small delay to ensure routing state propagation
++    tokio::time::sleep(Duration::from_millis(150)).await;
++
++    // 2. Create HTTP client with proxy
++    let client = create_proxy_client(12).await?;
++
++    // 3. Test ChatGPT and Gemini unlock status
++    let gpt_item = clash_verge_media_unlock::check_media_unlock_item(&client, "ChatGPT Web")
++        .await
++        .unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("ChatGPT Web", "Failed", None));
++
++    let gemini_item = clash_verge_media_unlock::check_media_unlock_item(&client, "Gemini")
++        .await
++        .unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("Gemini", "Failed", None));
++
++    let gpt_ok = gpt_item.status == "Yes";
++    let gemini_ok = gemini_item.status == "Yes";
++    let qualified = gpt_ok && gemini_ok;
++
++    Ok(AiUnlockResult {
++        node_name,
++        gpt_ok,
++        gpt_status: gpt_item.status,
++        gpt_region: gpt_item.region,
++        gemini_ok,
++        gemini_status: gemini_item.status,
++        gemini_region: gemini_item.region,
++        qualified,
++    })
++}
++
++#[command]
++pub async fn check_node_ippure(node_name: String) -> CmdResult<IpPureInfo> {
++    // 1. Switch AI分组 to the specified node
++    let _ = Handle::mihomo().select_node_for_group(AI_GROUP_NAME, &node_name).await;
++
++    tokio::time::sleep(Duration::from_millis(150)).await;
++
++    // 2. Create HTTP client with proxy
++    let client = create_proxy_client(12).await?;
++
++    // 3. Request https://my.ippure.com/v1/info
++    let resp = client
++        .get("https://my.ippure.com/v1/info")
++        .send()
++        .await
++        .map_err(|e| CommandFailure::plain(format!("请求 IPPure 接口失败: {e}")))?;
++
++    if !resp.status().is_success() {
++        return Err(CommandFailure::plain(format!(
++            "IPPure 响应异常: HTTP {}",
++            resp.status()
++        )));
++    }
++
++    let api_data: IpPureApiResponse = resp
++        .json()
++        .await
++        .map_err(|e| CommandFailure::plain(format!("解析 IPPure 响应失败: {e}")))?;
++
++    let pure_score = api_data.fraud_score.map(|fs| 100u32.saturating_sub(fs));
++    let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
++
++    let info = IpPureInfo {
++        ip: api_data.ip,
++        asn: api_data.asn,
++        as_organization: api_data.as_organization,
++        country: api_data.country,
++        country_code: api_data.country_code,
++        region: api_data.region,
++        city: api_data.city,
++        fraud_score: api_data.fraud_score,
++        is_residential: api_data.is_residential,
++        pure_score,
++        check_time: Some(now),
++        status: Some("ok".to_string()),
++    };
++
++    // Save to persistent cache
++    let mut config = get_ai_group_config().await;
++    config.ippure_cache.insert(node_name, info.clone());
++    let _ = save_ai_group_config(&config).await;
++
++    Ok(info)
++}
+diff --git a/src-tauri/src/cmd/mod.rs b/src-tauri/src/cmd/mod.rs
+index a8c6bca..351285a 100644
+--- a/src-tauri/src/cmd/mod.rs
++++ b/src-tauri/src/cmd/mod.rs
+@@ -92,6 +92,7 @@ pub fn proxy_aware_error(error: &anyhow::Error) -> CommandFailure {
+ }
+ 
+ // Command modules
++pub mod ai_group;
+ pub mod app;
+ pub mod backup;
+ pub mod clash;
+@@ -111,6 +112,7 @@ pub mod verge;
+ pub mod webdav;
+ 
+ // Re-export all command functions for backwards compatibility
++pub use ai_group::*;
+ pub use app::*;
+ pub use backup::*;
+ pub use clash::*;
+diff --git a/src-tauri/src/enhance/mod.rs b/src-tauri/src/enhance/mod.rs
+index 1d57d62..85bdc95 100644
+--- a/src-tauri/src/enhance/mod.rs
++++ b/src-tauri/src/enhance/mod.rs
+@@ -768,6 +768,7 @@ pub async fn enhance(profiles: &IProfiles) -> Result<(Mapping, HashSet<String>,
+     let config = authoritative.enforce(config);
+     let config = ensure_lan_bind_address(config);
+ 
++    let config = crate::feat::ai_group::enhance_ai_group(config).await;
+     let config = cleanup_proxy_groups(config);
+     let config = use_sort(config);
+ 
+diff --git a/src-tauri/src/feat/ai_group.rs b/src-tauri/src/feat/ai_group.rs
+new file mode 100644
+index 0000000..d932af2
+--- /dev/null
++++ b/src-tauri/src/feat/ai_group.rs
+@@ -0,0 +1,241 @@
++use anyhow::Result;
++use clash_verge_logging::{Type, logging};
++use serde::{Deserialize, Serialize};
++use serde_yaml_ng::{Mapping, Value};
++use std::collections::{HashMap, HashSet};
++use tokio::fs;
++
++use crate::utils::dirs;
++
++pub const AI_GROUP_NAME: &str = "AI分组";
++
++#[derive(Debug, Clone, Serialize, Deserialize, Default)]
++#[serde(rename_all = "camelCase")]
++pub struct IpPureInfo {
++    pub ip: Option<String>,
++    pub asn: Option<u32>,
++    pub as_organization: Option<String>,
++    pub country: Option<String>,
++    pub country_code: Option<String>,
++    pub region: Option<String>,
++    pub city: Option<String>,
++    pub fraud_score: Option<u32>,
++    pub is_residential: Option<bool>,
++    pub pure_score: Option<u32>,
++    pub check_time: Option<String>,
++    pub status: Option<String>,
++}
++
++#[derive(Debug, Clone, Serialize, Deserialize)]
++#[serde(rename_all = "camelCase")]
++pub struct AiGroupConfig {
++    pub enabled: bool,
++    pub nodes: Vec<String>,
++    pub ippure_cache: HashMap<String, IpPureInfo>,
++}
++
++impl Default for AiGroupConfig {
++    fn default() -> Self {
++        Self {
++            enabled: true,
++            nodes: Vec::new(),
++            ippure_cache: HashMap::new(),
++        }
++    }
++}
++
++pub async fn get_ai_group_config() -> AiGroupConfig {
++    let Ok(dir) = dirs::app_home_dir() else {
++        return AiGroupConfig::default();
++    };
++    let path = dir.join("ai_group.json");
++    if !path.exists() {
++        return AiGroupConfig::default();
++    }
++    match fs::read_to_string(&path).await {
++        Ok(content) => serde_json::from_str(&content).unwrap_or_default(),
++        Err(_) => AiGroupConfig::default(),
++    }
++}
++
++pub async fn save_ai_group_config(config: &AiGroupConfig) -> Result<()> {
++    let dir = dirs::app_home_dir()?;
++    let path = dir.join("ai_group.json");
++    let json = serde_json::to_string_pretty(config)?;
++    fs::write(path, json).await?;
++    Ok(())
++}
++
++/// Injects AI proxy group and AI-specific rules into the runtime Clash configuration.
++pub async fn enhance_ai_group(mut config: Mapping) -> Mapping {
++    let ai_config = get_ai_group_config().await;
++    if !ai_config.enabled {
++        return config;
++    }
++
++    // 1. Collect all known proxy names from config
++    let all_proxy_names: Vec<String> = config
++        .get("proxies")
++        .and_then(Value::as_sequence)
++        .map(|seq| {
++            seq.iter()
++                .filter_map(|item| {
++                    if let Value::Mapping(map) = item {
++                        map.get("name").and_then(Value::as_str).map(String::from)
++                    } else if let Value::String(s) = item {
++                        Some(s.clone())
++                    } else {
++                        None
++                    }
++                })
++                .collect()
++        })
++        .unwrap_or_default();
++
++    // Collect all provider names from proxy-providers
++    let all_provider_names: Vec<String> = config
++        .get("proxy-providers")
++        .and_then(Value::as_mapping)
++        .map(|map| map.keys().filter_map(Value::as_str).map(String::from).collect())
++        .unwrap_or_default();
++
++    // Determine members of AI分组:
++    // If user has qualified nodes from test, use them directly.
++    // If empty (e.g. before first test), include all proxies from profile so user can test any node.
++    let mut group_proxies: Vec<String> = if !ai_config.nodes.is_empty() {
++        ai_config.nodes.clone()
++    } else if !all_proxy_names.is_empty() {
++        all_proxy_names.clone()
++    } else {
++        Vec::new()
++    };
++
++    if !group_proxies.iter().any(|s| s == "DIRECT") {
++        group_proxies.push("DIRECT".to_string());
++    }
++
++    // 2. Ensure AI分组 exists in proxy-groups
++    let proxy_val_seq: Vec<Value> = group_proxies.into_iter().map(Value::from).collect();
++    let provider_val_seq: Vec<Value> = all_provider_names.into_iter().map(Value::from).collect();
++
++    let groups_val = config
++        .entry(Value::from("proxy-groups"))
++        .or_insert_with(|| Value::Sequence(Vec::new()));
++
++    if let Value::Sequence(groups) = groups_val {
++        let mut found = false;
++        for group in groups.iter_mut() {
++            if let Some(map) = group.as_mapping_mut() {
++                if map.get("name").and_then(Value::as_str) == Some(AI_GROUP_NAME) {
++                    found = true;
++                    map.insert(Value::from("proxies"), Value::Sequence(proxy_val_seq.clone()));
++                    if !provider_val_seq.is_empty() {
++                        map.insert(Value::from("use"), Value::Sequence(provider_val_seq.clone()));
++                    }
++                    break;
++                }
++            }
++        }
++
++        if !found {
++            let mut ai_group_map = Mapping::new();
++            ai_group_map.insert(Value::from("name"), Value::from(AI_GROUP_NAME));
++            ai_group_map.insert(Value::from("type"), Value::from("select"));
++            ai_group_map.insert(Value::from("proxies"), Value::Sequence(proxy_val_seq));
++            if !provider_val_seq.is_empty() {
++                ai_group_map.insert(Value::from("use"), Value::Sequence(provider_val_seq));
++            }
++            groups.push(Value::Mapping(ai_group_map));
++            logging!(info, Type::Core, "成功注入 AI分组 到 proxy-groups");
++        }
++    }
++
++    // 3. Prepend AI rules to rules sequence
++    let ai_rules = vec![
++        format!("DOMAIN-SUFFIX,openai.com,{AI_GROUP_NAME}"),
++        format!("DOMAIN-SUFFIX,chatgpt.com,{AI_GROUP_NAME}"),
++        format!("DOMAIN-SUFFIX,oaistatic.com,{AI_GROUP_NAME}"),
++        format!("DOMAIN-SUFFIX,oaiusercontent.com,{AI_GROUP_NAME}"),
++        format!("DOMAIN-KEYWORD,openai,{AI_GROUP_NAME}"),
++        format!("DOMAIN-KEYWORD,chatgpt,{AI_GROUP_NAME}"),
++        format!("DOMAIN-SUFFIX,gemini.google.com,{AI_GROUP_NAME}"),
++        format!("DOMAIN-SUFFIX,generativelanguage.googleapis.com,{AI_GROUP_NAME}"),
++        format!("DOMAIN-SUFFIX,bard.google.com,{AI_GROUP_NAME}"),
++        format!("DOMAIN-SUFFIX,makersuite.google.com,{AI_GROUP_NAME}"),
++        format!("DOMAIN,ai.google.dev,{AI_GROUP_NAME}"),
++        format!("DOMAIN-SUFFIX,ippure.com,{AI_GROUP_NAME}"),
++        format!("GEOSITE,openai,{AI_GROUP_NAME}"),
++        format!("GEOSITE,google-gemini,{AI_GROUP_NAME}"),
++    ];
++
++    let rules_val = config
++        .entry(Value::from("rules"))
++        .or_insert_with(|| Value::Sequence(Vec::new()));
++
++    if let Value::Sequence(rules) = rules_val {
++        let existing_rules: HashSet<String> = rules.iter().filter_map(Value::as_str).map(String::from).collect();
++
++        let mut to_prepend = Vec::new();
++        for rule in ai_rules {
++            if !existing_rules.contains(&rule) {
++                to_prepend.push(Value::from(rule));
++            }
++        }
++
++        if !to_prepend.is_empty() {
++            to_prepend.append(rules);
++            *rules = to_prepend;
++            logging!(debug, Type::Core, "已前置注入 AI 路由规则");
++        }
++    }
++
++    config
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[tokio::test]
++    async fn test_enhance_ai_group() {
++        let mut config = Mapping::new();
++        config.insert(
++            Value::from("proxies"),
++            Value::Sequence(vec![Value::from("Node1"), Value::from("Node2")]),
++        );
++        config.insert(Value::from("rules"), Value::Sequence(vec![Value::from("MATCH,DIRECT")]));
++
++        let enhanced = enhance_ai_group(config).await;
++
++        // 1. Verify proxy-groups contains AI分组
++        let groups = enhanced
++            .get(&Value::from("proxy-groups"))
++            .unwrap()
++            .as_sequence()
++            .unwrap();
++        let ai_group = groups
++            .iter()
++            .find(|g| g.get("name").and_then(Value::as_str) == Some("AI分组"));
++        assert!(ai_group.is_some());
++
++        // 2. Verify rules has AI rules prepended
++        let rules = enhanced.get(&Value::from("rules")).unwrap().as_sequence().unwrap();
++        assert!(rules.len() > 1);
++        assert_eq!(rules.last().unwrap().as_str().unwrap(), "MATCH,DIRECT");
++        assert!(
++            rules
++                .iter()
++                .any(|r| r.as_str() == Some("DOMAIN-SUFFIX,openai.com,AI分组"))
++        );
++        assert!(
++            rules
++                .iter()
++                .any(|r| r.as_str() == Some("DOMAIN-SUFFIX,gemini.google.com,AI分组"))
++        );
++        assert!(
++            rules
++                .iter()
++                .any(|r| r.as_str() == Some("DOMAIN-SUFFIX,ippure.com,AI分组"))
++        );
++    }
++}
+diff --git a/src-tauri/src/feat/mod.rs b/src-tauri/src/feat/mod.rs
+index 17c3abc..2ab4a0a 100644
+--- a/src-tauri/src/feat/mod.rs
++++ b/src-tauri/src/feat/mod.rs
+@@ -1,3 +1,4 @@
++pub mod ai_group;
+ mod backup;
+ mod clash;
+ mod config;
+diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
+index 3fbcc20..bcc7700 100644
+--- a/src-tauri/src/lib.rs
++++ b/src-tauri/src/lib.rs
+@@ -199,6 +199,10 @@ mod app_init {
+             cmd::get_unlock_items,
+             cmd::check_media_unlock,
+             cmd::check_media_unlock_item,
++            cmd::get_ai_group_state,
++            cmd::save_ai_group_nodes,
++            cmd::check_node_ai_unlock,
++            cmd::check_node_ippure,
+         ]
+     }
+ }
+diff --git a/src/components/proxy/ai-group/ai-group-badge.tsx b/src/components/proxy/ai-group/ai-group-badge.tsx
+new file mode 100644
+index 0000000..b5cc7a0
+--- /dev/null
++++ b/src/components/proxy/ai-group/ai-group-badge.tsx
+@@ -0,0 +1,171 @@
++import { SecurityRounded } from '@mui/icons-material'
++import {
++  Box,
++  CircularProgress,
++  Stack,
++  Tooltip,
++  Typography,
++  alpha,
++} from '@mui/material'
++import { useEffect, useState } from 'react'
++
++import {
++  aiGroupService,
++  type IpPureInfo,
++} from '@/services/ai-group-service'
++
++interface Props {
++  nodeName: string
++  groupName: string
++}
++
++export const AIGroupBadge = ({ nodeName, groupName }: Props) => {
++  const isAIGroup = groupName === 'AI分组'
++
++  const [info, setInfo] = useState<IpPureInfo | undefined>(() =>
++    isAIGroup ? aiGroupService.getCachedIpPure(nodeName) : undefined,
++  )
++  const [loading, setLoading] = useState(() =>
++    isAIGroup ? aiGroupService.isNodeTesting(nodeName) : false,
++  )
++
++  useEffect(() => {
++    if (!isAIGroup) return
++    const unsubscribe = aiGroupService.subscribe(() => {
++      setInfo(aiGroupService.getCachedIpPure(nodeName))
++      setLoading(aiGroupService.isNodeTesting(nodeName))
++    })
++    return unsubscribe
++  }, [nodeName, isAIGroup])
++
++  // Only render for nodes under AI分组
++  if (!isAIGroup) {
++    return null
++  }
++
++  const handleTest = async (e: React.MouseEvent) => {
++    e.stopPropagation()
++    e.preventDefault()
++    if (loading) return
++    try {
++      setLoading(true)
++      const res = await aiGroupService.checkNodeIpPure(nodeName)
++      setInfo(res)
++    } catch (err) {
++      console.error(`[AIGroupBadge] 测分失败 ${nodeName}:`, err)
++    } finally {
++      setLoading(false)
++    }
++  }
++
++  const rating = aiGroupService.getRating(info?.fraudScore)
++
++  // 悬浮 Tooltip 内容
++  const renderTooltipContent = () => {
++    if (!info) {
++      return (
++        <Box sx={{ p: 0.5, fontSize: '12px' }}>
++          <Typography variant="caption" sx={{ fontWeight: 'bold', display: 'block' }}>
++            IPPure 纯净度检测
++          </Typography>
++          <Typography variant="caption" color="text.secondary">
++            尚未测试，点击徽章即可测试该节点的 IP 纯净度
++          </Typography>
++        </Box>
++      )
++    }
++
++    const fraud = info.fraudScore ?? 0
++    const pure = info.pureScore ?? (100 - fraud)
++    const isRes = info.isResidential
++    const org = info.asOrganization ?? '-'
++    const country = info.country ?? info.countryCode ?? '-'
++    const city = info.city ?? ''
++    const ip = info.ip ?? '未知'
++
++    return (
++      <Box sx={{ p: 0.75, maxWidth: 280, fontSize: '12px' }}>
++        <Stack spacing={0.5}>
++          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.1)', pb: 0.5 }}>
++            <Typography variant="subtitle2" sx={{ fontWeight: 600, color: rating.color }}>
++              IPPure 纯净度: {pure} 分
++            </Typography>
++            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
++              (欺诈风险分: {fraud})
++            </Typography>
++          </Box>
++          <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
++            <Typography variant="caption" color="text.secondary">出口 IP:</Typography>
++            <Typography variant="caption" sx={{ fontFamily: 'monospace', fontWeight: 500 }}>{ip}</Typography>
++          </Box>
++          <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
++            <Typography variant="caption" color="text.secondary">地区:</Typography>
++            <Typography variant="caption">{country} {city}</Typography>
++          </Box>
++          <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
++            <Typography variant="caption" color="text.secondary">网络/ASN:</Typography>
++            <Typography variant="caption" sx={{ maxWidth: 160, textAlign: 'right', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
++              {org}
++            </Typography>
++          </Box>
++          <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
++            <Typography variant="caption" color="text.secondary">IP 类型:</Typography>
++            <Typography variant="caption" sx={{ fontWeight: 500, color: isRes ? '#4caf50' : '#ff9800' }}>
++              {isRes === true ? '原生住宅 IP (Residential)' : isRes === false ? '机房数据中心 IP (Datacenter)' : '未知'}
++            </Typography>
++          </Box>
++          {info.checkTime ? (
++            <Box sx={{ display: 'flex', justifyContent: 'space-between', pt: 0.25 }}>
++              <Typography variant="caption" color="text.disabled">检测时间:</Typography>
++              <Typography variant="caption" color="text.disabled">{info.checkTime}</Typography>
++            </Box>
++          ) : null}
++          <Typography variant="caption" sx={{ color: 'primary.light', pt: 0.5, textAlign: 'center', cursor: 'pointer' }}>
++            点击重新测分
++          </Typography>
++        </Stack>
++      </Box>
++    )
++  }
++
++  return (
++    <Tooltip title={renderTooltipContent()} arrow placement="top">
++      <Box
++        onClick={handleTest}
++        sx={{
++          display: 'inline-flex',
++          alignItems: 'center',
++          gap: 0.5,
++          cursor: 'pointer',
++          px: 0.75,
++          py: 0.2,
++          mr: 1,
++          borderRadius: 1,
++          backgroundColor: rating.bgColor,
++          border: `1px solid ${alpha(rating.color, 0.3)}`,
++          color: rating.color,
++          fontSize: '11px',
++          fontWeight: 600,
++          transition: 'all 0.2s ease',
++          '&:hover': {
++            backgroundColor: alpha(rating.color, 0.22),
++            borderColor: rating.color,
++          },
++        }}
++      >
++        {loading ? (
++          <CircularProgress size={10} color="inherit" thickness={6} />
++        ) : (
++          <SecurityRounded sx={{ fontSize: 13 }} />
++        )}
++        <Typography component="span" sx={{ fontSize: '11px', fontWeight: 600, color: 'inherit' }}>
++          {loading
++            ? '测分中'
++            : info?.fraudScore !== undefined
++              ? `纯净度 ${rating.score}`
++              : '测纯净度'}
++        </Typography>
++      </Box>
++    </Tooltip>
++  )
++}
+diff --git a/src/components/proxy/ai-group/ai-group-toolbar.tsx b/src/components/proxy/ai-group/ai-group-toolbar.tsx
+new file mode 100644
+index 0000000..5d7e7dc
+--- /dev/null
++++ b/src/components/proxy/ai-group/ai-group-toolbar.tsx
+@@ -0,0 +1,576 @@
++import {
++  AutoAwesomeRounded,
++  CloseRounded,
++  PlayArrowRounded,
++  SecurityRounded,
++  StopRounded,
++} from '@mui/icons-material'
++import {
++  Alert,
++  Box,
++  Button,
++  Chip,
++  CircularProgress,
++  Dialog,
++  DialogActions,
++  DialogContent,
++  DialogTitle,
++  IconButton,
++  LinearProgress,
++  List,
++  ListItem,
++  ListItemText,
++  Stack,
++  Typography,
++  alpha,
++  useTheme,
++} from '@mui/material'
++import { useCallback, useRef, useState } from 'react'
++
++import { useProxiesData } from '@/providers/app-data-context'
++import {
++  aiGroupService,
++  type AiUnlockResult,
++  type IpPureInfo,
++} from '@/services/ai-group-service'
++import { enhanceProfiles } from '@/services/cmds'
++import { showNotice } from '@/services/notice-service'
++import type { ProxyGroupView, ResolvedProxyMember } from '@/types/proxy-view'
++
++interface Props {
++  group: ProxyGroupView
++  allMembers?: ResolvedProxyMember[]
++  onRefresh?: () => void
++}
++
++interface TestItemState {
++  nodeName: string
++  status: 'pending' | 'testing' | 'done' | 'failed'
++  aiResult?: AiUnlockResult
++  ippureResult?: IpPureInfo
++}
++
++export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
++  const theme = useTheme()
++  const { proxyView } = useProxiesData()
++
++  const [openModal, setOpenModal] = useState(false)
++  const [modalMode, setModalMode] = useState<'ai' | 'ippure'>('ai')
++  const [isRunning, setIsRunning] = useState(false)
++  const abortControllerRef = useRef<boolean>(false)
++
++  const [testList, setTestList] = useState<TestItemState[]>([])
++  const [currentIndex, setCurrentIndex] = useState(0)
++
++  // 获取可测试的节点名称列表
++  const getCandidateNodes = useCallback(() => {
++    // 1. 优先从 proxyView.records 中取真实节点名称 (注意: key 是内部 recordId 如 c:53，n.name 才是真实节点名称)
++    if (proxyView?.records) {
++      const names = Object.values(proxyView.records)
++        .map((n) => n.name)
++        .filter(
++          (n) =>
++            Boolean(n) &&
++            n !== 'DIRECT' &&
++            n !== 'REJECT' &&
++            n !== 'GLOBAL' &&
++            n !== 'AI分组',
++        )
++      const unique = Array.from(new Set(names))
++      if (unique.length > 0) return unique
++    }
++    // 2. 如果 allMembers 存在
++    if (allMembers && allMembers.length > 0) {
++      const names = allMembers
++        .map((m) => m.ref.name)
++        .filter(
++          (n) =>
++            Boolean(n) &&
++            n !== 'DIRECT' &&
++            n !== 'REJECT' &&
++            n !== 'GLOBAL' &&
++            n !== 'AI分组',
++        )
++      const unique = Array.from(new Set(names))
++      if (unique.length > 0) return unique
++    }
++    // 3. 否则从所有分组收集节点名称
++    if (proxyView?.groups) {
++      const groupNodes = proxyView.groups
++        .filter((g) => g.name !== 'AI分组' && g.name !== 'GLOBAL')
++        .flatMap((g) => g.members.map((m) => m.name))
++        .filter(
++          (n) =>
++            Boolean(n) &&
++            n !== 'DIRECT' &&
++            n !== 'REJECT' &&
++            n !== 'GLOBAL' &&
++            n !== 'AI分组',
++        )
++      const unique = Array.from(new Set(groupNodes))
++      if (unique.length > 0) return unique
++    }
++    // 4. 兜底当前组的成员
++    return group.members
++      .map((m) => m.name)
++      .filter((n) => n && n !== 'DIRECT' && n !== 'REJECT' && n !== 'AI分组')
++  }, [allMembers, group.members, proxyView?.groups, proxyView?.records])
++
++  // 打开 AI 测试弹窗
++  const handleOpenAiTest = () => {
++    const candidates = getCandidateNodes()
++    if (candidates.length === 0) {
++      showNotice.error('未找到可用代理节点以进行测试')
++      return
++    }
++    setModalMode('ai')
++    setTestList(
++      candidates.map((nodeName) => ({
++        nodeName,
++        status: 'pending',
++      })),
++    )
++    setCurrentIndex(0)
++    setOpenModal(true)
++  }
++
++  // 打开 IPPure 纯净度检测弹窗 (只测 AI 分组下的节点)
++  const handleOpenIpPureTest = () => {
++    const aiMembers = group.members
++      .map((m) => m.name)
++      .filter((n) => n && n !== 'DIRECT' && n !== 'REJECT')
++
++    if (aiMembers.length === 0) {
++      showNotice.error('AI 分组下暂无节点，请先进行 AI 节点测试以筛选可用节点')
++      return
++    }
++
++    setModalMode('ippure')
++    setTestList(
++      aiMembers.map((nodeName) => ({
++        nodeName,
++        status: 'pending',
++        ippureResult: aiGroupService.getCachedIpPure(nodeName),
++      })),
++    )
++    setCurrentIndex(0)
++    setOpenModal(true)
++  }
++
++  // 执行测试循环
++  const startTesting = async () => {
++    if (testList.length === 0) return
++    setIsRunning(true)
++    abortControllerRef.current = false
++
++    const updatedList = [...testList]
++
++    for (let i = 0; i < updatedList.length; i++) {
++      if (abortControllerRef.current) break
++
++      setCurrentIndex(i)
++      updatedList[i].status = 'testing'
++      setTestList([...updatedList])
++
++      const nodeName = updatedList[i].nodeName
++
++      try {
++        if (modalMode === 'ai') {
++          const aiRes = await aiGroupService.checkNodeAiUnlock(nodeName)
++          updatedList[i].aiResult = aiRes
++          updatedList[i].status = 'done'
++        } else {
++          const ipRes = await aiGroupService.checkNodeIpPure(nodeName)
++          updatedList[i].ippureResult = ipRes
++          updatedList[i].status = 'done'
++        }
++      } catch (err) {
++        console.error(`测试节点 ${nodeName} 失败:`, err)
++        updatedList[i].status = 'failed'
++      }
++
++      setTestList([...updatedList])
++      // 稍微间隔，避免请求过密
++      await new Promise((r) => setTimeout(r, 200))
++    }
++
++    setIsRunning(false)
++
++    // 如果是 AI 测试完成，自动筛选合格节点并同步
++    if (modalMode === 'ai' && !abortControllerRef.current) {
++      const qualified = updatedList
++        .filter((item) => item.aiResult?.qualified)
++        .map((item) => item.nodeName)
++
++      if (qualified.length > 0) {
++        try {
++          await aiGroupService.saveAiNodes(qualified)
++          await enhanceProfiles()
++          onRefresh?.()
++          showNotice.success(
++            `测试完成！已自动将 ${qualified.length} 个合格节点同步到 AI 分组`,
++          )
++        } catch (e) {
++          console.error('自动同步 AI 节点失败:', e)
++        }
++      } else {
++        showNotice.info('测试完成，未发现同时解锁 ChatGPT 与 Gemini 的节点')
++      }
++    }
++  }
++
++  const stopTesting = () => {
++    abortControllerRef.current = true
++    setIsRunning(false)
++  }
++
++  // 手动应用已选/合格节点到 AI 分组
++  const handleApplyQualified = async () => {
++    const qualified = testList
++      .filter((item) => item.aiResult?.qualified)
++      .map((item) => item.nodeName)
++
++    if (qualified.length === 0) {
++      showNotice.error('当前无合格节点可加入')
++      return
++    }
++
++    try {
++      await aiGroupService.saveAiNodes(qualified)
++      await enhanceProfiles()
++      onRefresh?.()
++      showNotice.success(`已保存 ${qualified.length} 个节点到 AI 分组`)
++      setOpenModal(false)
++    } catch (err: any) {
++      showNotice.error('保存 AI 节点失败', err)
++    }
++  }
++
++  const completedCount = testList.filter(
++    (item) => item.status === 'done' || item.status === 'failed',
++  ).length
++  const qualifiedCount = testList.filter(
++    (item) => item.aiResult?.qualified,
++  ).length
++  const progressPercent =
++    testList.length > 0 ? (completedCount / testList.length) * 100 : 0
++
++  return (
++    <>
++      <Stack
++        direction="row"
++        spacing={0.75}
++        sx={{ ml: 1, alignItems: 'center' }}
++      >
++        <Button
++          size="small"
++          variant="contained"
++          color="primary"
++          onClick={handleOpenAiTest}
++          startIcon={<AutoAwesomeRounded fontSize="small" />}
++          sx={{
++            fontSize: '12px',
++            textTransform: 'none',
++            px: 1.25,
++            py: 0.25,
++            height: '28px',
++            fontWeight: 600,
++            boxShadow: 'none',
++            borderRadius: 1.5,
++          }}
++        >
++          AI 节点测试
++        </Button>
++
++        <Button
++          size="small"
++          variant="outlined"
++          color="inherit"
++          onClick={handleOpenIpPureTest}
++          startIcon={<SecurityRounded fontSize="small" color="info" />}
++          sx={{
++            fontSize: '12px',
++            textTransform: 'none',
++            px: 1.25,
++            py: 0.25,
++            height: '28px',
++            fontWeight: 500,
++            borderRadius: 1.5,
++          }}
++        >
++          测纯净度
++        </Button>
++      </Stack>
++
++      <Dialog
++        open={openModal}
++        onClose={isRunning ? undefined : () => setOpenModal(false)}
++        maxWidth="sm"
++        fullWidth
++        slotProps={{
++          paper: {
++            sx: { borderRadius: 2, p: 1 },
++          },
++        }}
++      >
++        <DialogTitle
++          sx={{
++            display: 'flex',
++            alignItems: 'center',
++            justifyContent: 'space-between',
++            pb: 1,
++          }}
++        >
++          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
++            {modalMode === 'ai' ? (
++              <AutoAwesomeRounded color="primary" />
++            ) : (
++              <SecurityRounded color="info" />
++            )}
++            <Typography variant="h6" sx={{ fontWeight: 600, fontSize: '18px' }}>
++              {modalMode === 'ai'
++                ? 'AI 专用节点测试 (GPT & Gemini)'
++                : 'IPPure 节点纯净度检测'}
++            </Typography>
++          </Box>
++          <IconButton
++            size="small"
++            disabled={isRunning}
++            onClick={() => setOpenModal(false)}
++          >
++            <CloseRounded />
++          </IconButton>
++        </DialogTitle>
++
++        <DialogContent dividers sx={{ pt: 1.5 }}>
++          {modalMode === 'ai' ? (
++            <Alert severity="info" sx={{ mb: 2, fontSize: '13px' }}>
++              测试候选节点是否解锁 <b>ChatGPT Web</b> 与 <b>Google Gemini</b>
++              。测试完成后，支持上述两项服务的节点将<b>自动加入【AI分组】</b>
++              ，且规则会自动将 AI 流量路由至该组。
++            </Alert>
++          ) : (
++            <Alert severity="info" sx={{ mb: 2, fontSize: '13px' }}>
++              通过 <b>https://my.ippure.com/v1/info</b> 检测 <b>AI分组下节点</b>{' '}
++              的出口 IP 风险欺诈分、住宅/机房属性和归属地。
++            </Alert>
++          )}
++
++          {/* 进度条 */}
++          <Box sx={{ mb: 2 }}>
++            <Box
++              sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}
++            >
++              <Typography variant="caption" color="text.secondary">
++                检测进度: {completedCount} / {testList.length}
++              </Typography>
++              {modalMode === 'ai' && (
++                <Typography
++                  variant="caption"
++                  sx={{ fontWeight: 600, color: 'success.main' }}
++                >
++                  合格节点: {qualifiedCount}
++                </Typography>
++              )}
++            </Box>
++            <LinearProgress
++              variant="determinate"
++              value={progressPercent}
++              sx={{ height: 6, borderRadius: 3 }}
++            />
++          </Box>
++
++          {/* 节点检测列表 */}
++          <List
++            dense
++            disablePadding
++            sx={{
++              maxHeight: 340,
++              overflowY: 'auto',
++              border: '1px solid rgba(128,128,128,0.15)',
++              borderRadius: 1.5,
++              p: 0.5,
++            }}
++          >
++            {testList.map((item, idx) => {
++              const rating = aiGroupService.getRating(
++                item.ippureResult?.fraudScore,
++              )
++              return (
++                <ListItem
++                  key={item.nodeName}
++                  sx={{
++                    borderRadius: 1,
++                    mb: 0.5,
++                    bgcolor:
++                      idx === currentIndex && isRunning
++                        ? alpha(theme.palette.primary.main, 0.08)
++                        : 'transparent',
++                  }}
++                >
++                  <ListItemText
++                    primary={
++                      <Typography
++                        variant="body2"
++                        sx={{ fontWeight: 500, fontSize: '13px' }}
++                      >
++                        {item.nodeName}
++                      </Typography>
++                    }
++                    secondary={
++                      modalMode === 'ai' ? (
++                        item.aiResult ? (
++                          <Box
++                            sx={{
++                              display: 'flex',
++                              gap: 1,
++                              mt: 0.25,
++                              fontSize: '11px',
++                            }}
++                          >
++                            <span>
++                              ChatGPT:{' '}
++                              <b
++                                style={{
++                                  color: item.aiResult.gptOk
++                                    ? '#2e7d32'
++                                    : '#d32f2f',
++                                }}
++                              >
++                                {item.aiResult.gptOk
++                                  ? `成功 ${item.aiResult.gptRegion || ''}`
++                                  : item.aiResult.gptStatus}
++                              </b>
++                            </span>
++                            <span>
++                              Gemini:{' '}
++                              <b
++                                style={{
++                                  color: item.aiResult.geminiOk
++                                    ? '#2e7d32'
++                                    : '#d32f2f',
++                                }}
++                              >
++                                {item.aiResult.geminiOk
++                                  ? `成功 ${item.aiResult.geminiRegion || ''}`
++                                  : item.aiResult.geminiStatus}
++                              </b>
++                            </span>
++                          </Box>
++                        ) : null
++                      ) : item.ippureResult ? (
++                        <Box
++                          sx={{
++                            display: 'flex',
++                            gap: 1,
++                            mt: 0.25,
++                            fontSize: '11px',
++                          }}
++                        >
++                          <span>IP: {item.ippureResult.ip}</span>
++                          <span>
++                            欺诈分: <b>{item.ippureResult.fraudScore ?? '-'}</b>
++                          </span>
++                          <span>
++                            {item.ippureResult.isResidential
++                              ? '原生住宅'
++                              : '数据中心'}
++                          </span>
++                        </Box>
++                      ) : null
++                    }
++                  />
++
++                  {/* 状态徽章 */}
++                  {item.status === 'testing' && (
++                    <CircularProgress size={16} thickness={5} sx={{ mr: 1 }} />
++                  )}
++                  {item.status === 'done' && modalMode === 'ai' && (
++                    <Chip
++                      size="small"
++                      label={item.aiResult?.qualified ? '合格' : '不合格'}
++                      color={item.aiResult?.qualified ? 'success' : 'default'}
++                      variant={item.aiResult?.qualified ? 'filled' : 'outlined'}
++                      sx={{ height: 22, fontSize: '11px', fontWeight: 600 }}
++                    />
++                  )}
++                  {item.status === 'done' && modalMode === 'ippure' && (
++                    <Chip
++                      size="small"
++                      label={`纯净度 ${rating.score}`}
++                      sx={{
++                        height: 22,
++                        fontSize: '11px',
++                        fontWeight: 600,
++                        bgcolor: rating.bgColor,
++                        color: rating.color,
++                        border: `1px solid ${alpha(rating.color, 0.3)}`,
++                      }}
++                    />
++                  )}
++                  {item.status === 'failed' && (
++                    <Chip
++                      size="small"
++                      label="失败"
++                      color="error"
++                      variant="outlined"
++                      sx={{ height: 22, fontSize: '11px' }}
++                    />
++                  )}
++                </ListItem>
++              )
++            })}
++          </List>
++        </DialogContent>
++
++        <DialogActions sx={{ p: 1.5, justifyContent: 'space-between' }}>
++          <Box>
++            {modalMode === 'ai' && qualifiedCount > 0 && !isRunning && (
++              <Button
++                variant="contained"
++                color="success"
++                size="small"
++                onClick={handleApplyQualified}
++              >
++                应用 {qualifiedCount} 个节点到 AI 分组
++              </Button>
++            )}
++          </Box>
++
++          <Stack direction="row" spacing={1}>
++            {isRunning ? (
++              <Button
++                variant="outlined"
++                color="error"
++                size="small"
++                onClick={stopTesting}
++                startIcon={<StopRounded />}
++              >
++                停止测试
++              </Button>
++            ) : (
++              <Button
++                variant="contained"
++                color="primary"
++                size="small"
++                onClick={startTesting}
++                startIcon={<PlayArrowRounded />}
++              >
++                {completedCount > 0 ? '重新开始' : '开始测试'}
++              </Button>
++            )}
++            <Button
++              variant="outlined"
++              color="inherit"
++              size="small"
++              disabled={isRunning}
++              onClick={() => setOpenModal(false)}
++            >
++              关闭
++            </Button>
++          </Stack>
++        </DialogActions>
++      </Dialog>
++    </>
++  )
++}
+diff --git a/src/components/proxy/ai-group/index.ts b/src/components/proxy/ai-group/index.ts
+new file mode 100644
+index 0000000..d5f1aa6
+--- /dev/null
++++ b/src/components/proxy/ai-group/index.ts
+@@ -0,0 +1,2 @@
++export { AIGroupBadge } from './ai-group-badge'
++export { AIGroupToolbar } from './ai-group-toolbar'
+diff --git a/src/components/proxy/proxy-item.tsx b/src/components/proxy/proxy-item.tsx
+index 7b279c3..878f130 100644
+--- a/src/components/proxy/proxy-item.tsx
++++ b/src/components/proxy/proxy-item.tsx
+@@ -20,6 +20,7 @@ import {
+   type ProxyGroupView,
+   type ResolvedProxyMember,
+ } from '@/types/proxy-view'
++import { AIGroupBadge } from './ai-group'
+ 
+ interface Props {
+   group: ProxyGroupView
+@@ -139,6 +140,10 @@ export const ProxyItem = (props: Props) => {
+             display: isPreset ? 'none' : '',
+           }}
+         >
++          {group.name === 'AI分组' && !unresolved && (
++            <AIGroupBadge nodeName={name} groupName={group.name} />
++          )}
++
+           {!unresolved && delayValue === -2 && (
+             <Widget>
+               <BaseLoading />
+diff --git a/src/components/proxy/proxy-render.tsx b/src/components/proxy/proxy-render.tsx
+index 3f4b08b..73b9bde 100644
+--- a/src/components/proxy/proxy-render.tsx
++++ b/src/components/proxy/proxy-render.tsx
+@@ -25,6 +25,7 @@ import { ProxyGroupTools } from './proxy-group-tools'
+ import { ProxyHead } from './proxy-head'
+ import { ProxyItem } from './proxy-item'
+ import { ProxyItemMini } from './proxy-item-mini'
++import { AIGroupToolbar } from './ai-group'
+ import type { HeadState } from './use-head-state'
+ import type { IRenderItem } from './use-render-list'
+ 
+@@ -180,6 +181,9 @@ export const ProxyRender = memo(function ProxyRender(props: RenderProps) {
+                   minWidth: 0,
+                 }}
+               >
++                {group.name === 'AI分组' && (
++                  <AIGroupToolbar group={group} />
++                )}
+                 <ProxyGroupTools
+                   url={group.testUrl}
+                   groupName={group.name}
+diff --git a/src/services/ai-group-service.ts b/src/services/ai-group-service.ts
+new file mode 100644
+index 0000000..d4f95cb
+--- /dev/null
++++ b/src/services/ai-group-service.ts
+@@ -0,0 +1,227 @@
++import { invoke } from '@tauri-apps/api/core'
++
++export interface IpPureInfo {
++  ip?: string
++  asn?: number
++  asOrganization?: string
++  country?: string
++  countryCode?: string
++  region?: string
++  city?: string
++  fraudScore?: number
++  isResidential?: boolean
++  pureScore?: number
++  checkTime?: string
++  status?: string
++}
++
++export interface AiUnlockResult {
++  nodeName: string
++  gptOk: boolean
++  gptStatus: string
++  gptRegion?: string | null
++  geminiOk: boolean
++  geminiStatus: string
++  geminiRegion?: string | null
++  qualified: boolean
++}
++
++export interface AiGroupConfig {
++  enabled: boolean
++  nodes: string[]
++  ippureCache: Record<string, IpPureInfo>
++}
++
++const STORAGE_KEY_IPPURE = 'clash_verge_ippure_cache'
++const STORAGE_KEY_AI_NODES = 'clash_verge_ai_nodes'
++
++type Listener = () => void
++
++class AiGroupService {
++  private ippureCache: Map<string, IpPureInfo> = new Map()
++  private aiNodes: Set<string> = new Set()
++  private listeners: Set<Listener> = new Set()
++  private testingNodes: Set<string> = new Set()
++
++  constructor() {
++    this.loadFromStorage()
++    // Sync with backend on startup
++    void this.syncFromBackend()
++  }
++
++  private loadFromStorage() {
++    try {
++      const savedIpPure = localStorage.getItem(STORAGE_KEY_IPPURE)
++      if (savedIpPure) {
++        const parsed = JSON.parse(savedIpPure) as Record<string, IpPureInfo>
++        Object.entries(parsed).forEach(([k, v]) => this.ippureCache.set(k, v))
++      }
++      const savedNodes = localStorage.getItem(STORAGE_KEY_AI_NODES)
++      if (savedNodes) {
++        const parsed = JSON.parse(savedNodes) as string[]
++        parsed.forEach((n) => this.aiNodes.add(n))
++      }
++    } catch (e) {
++      console.error('[AiGroupService] 无法从 localStorage 加载缓存:', e)
++    }
++  }
++
++  private saveToStorage() {
++    try {
++      const obj: Record<string, IpPureInfo> = {}
++      this.ippureCache.forEach((v, k) => {
++        obj[k] = v
++      })
++      localStorage.setItem(STORAGE_KEY_IPPURE, JSON.stringify(obj))
++      localStorage.setItem(
++        STORAGE_KEY_AI_NODES,
++        JSON.stringify(Array.from(this.aiNodes)),
++      )
++    } catch (e) {
++      console.error('[AiGroupService] 保存缓存失败:', e)
++    }
++  }
++
++  public subscribe(listener: Listener): () => void {
++    this.listeners.add(listener)
++    return () => this.listeners.delete(listener)
++  }
++
++  private notify() {
++    this.listeners.forEach((fn) => {
++      try {
++        fn()
++      } catch (err) {
++        console.error('[AiGroupService] 监听器通知失败:', err)
++      }
++    })
++  }
++
++  public async syncFromBackend(): Promise<AiGroupConfig | null> {
++    try {
++      const state = await invoke<AiGroupConfig>('get_ai_group_state')
++      if (state) {
++        if (Array.isArray(state.nodes) && state.nodes.length > 0) {
++          this.aiNodes = new Set(state.nodes)
++        }
++        if (state.ippureCache) {
++          Object.entries(state.ippureCache).forEach(([k, v]) => {
++            this.ippureCache.set(k, v)
++          })
++        }
++        this.saveToStorage()
++        this.notify()
++      }
++      return state
++    } catch (err) {
++      console.warn('[AiGroupService] 获取 AI 分组后端状态失败:', err)
++      return null
++    }
++  }
++
++  public getCachedIpPure(nodeName: string): IpPureInfo | undefined {
++    return this.ippureCache.get(nodeName)
++  }
++
++  public isNodeTesting(nodeName: string): boolean {
++    return this.testingNodes.has(nodeName)
++  }
++
++  public isAiNode(nodeName: string): boolean {
++    return this.aiNodes.has(nodeName)
++  }
++
++  public getAiNodes(): string[] {
++    return Array.from(this.aiNodes)
++  }
++
++  public async saveAiNodes(nodes: string[]): Promise<void> {
++    this.aiNodes = new Set(nodes)
++    this.saveToStorage()
++    this.notify()
++    await invoke('save_ai_group_nodes', { nodes })
++  }
++
++  public async checkNodeAiUnlock(nodeName: string): Promise<AiUnlockResult> {
++    this.testingNodes.add(nodeName)
++    this.notify()
++    try {
++      const res = await invoke<AiUnlockResult>('check_node_ai_unlock', {
++        nodeName,
++      })
++      return res
++    } finally {
++      this.testingNodes.delete(nodeName)
++      this.notify()
++    }
++  }
++
++  public async checkNodeIpPure(nodeName: string): Promise<IpPureInfo> {
++    this.testingNodes.add(nodeName)
++    this.notify()
++    try {
++      const res = await invoke<IpPureInfo>('check_node_ippure', { nodeName })
++      if (res) {
++        this.ippureCache.set(nodeName, res)
++        this.saveToStorage()
++      }
++      return res
++    } finally {
++      this.testingNodes.delete(nodeName)
++      this.notify()
++    }
++  }
++
++  /**
++   * 计算纯净度评级与对应颜色
++   */
++  public getRating(fraudScore?: number): {
++    score: number
++    label: string
++    color: string
++    bgColor: string
++  } {
++    if (fraudScore === undefined || fraudScore === null) {
++      return {
++        score: -1,
++        label: '未知',
++        color: '#9e9e9e',
++        bgColor: 'rgba(158, 158, 158, 0.12)',
++      }
++    }
++
++    const pureScore = Math.max(0, 100 - fraudScore)
++    if (fraudScore <= 15) {
++      return {
++        score: pureScore,
++        label: '极佳 (低风险)',
++        color: '#2e7d32',
++        bgColor: 'rgba(46, 125, 50, 0.12)',
++      }
++    }
++    if (fraudScore <= 40) {
++      return {
++        score: pureScore,
++        label: '良好 (中低风险)',
++        color: '#0288d1',
++        bgColor: 'rgba(2, 136, 209, 0.12)',
++      }
++    }
++    if (fraudScore <= 70) {
++      return {
++        score: pureScore,
++        label: '一般 (中等风险)',
++        color: '#ed6c02',
++        bgColor: 'rgba(237, 108, 2, 0.12)',
++      }
++    }
++    return {
++      score: pureScore,
++      label: '高风险',
++      color: '#d32f2f',
++      bgColor: 'rgba(211, 47, 47, 0.12)',
++    }
++  }
++}
++
++export const aiGroupService = new AiGroupService()

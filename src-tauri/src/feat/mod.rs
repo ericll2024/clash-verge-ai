@@ -1,3 +1,4 @@
+pub mod ai_group;
 mod backup;
 mod clash;
 mod config;

@@ -199,6 +199,10 @@ mod app_init {
             cmd::get_unlock_items,
             cmd::check_media_unlock,
             cmd::check_media_unlock_item,
+            cmd::get_ai_group_state,
+            cmd::save_ai_group_nodes,
+            cmd::check_node_ai_unlock,
+            cmd::check_node_ippure,
         ]
     }
 }

@@ -21,6 +21,8 @@ import {
   type ResolvedProxyMember,
 } from '@/types/proxy-view'
 
+import { AIGroupBadge } from './ai-group'
+
 interface Props {
   group: ProxyGroupView
   member: ResolvedProxyMember
@@ -139,6 +141,10 @@ export const ProxyItem = (props: Props) => {
             display: isPreset ? 'none' : '',
           }}
         >
+          {group.name === 'AI分组' && !unresolved && (
+            <AIGroupBadge nodeName={name} groupName={group.name} />
+          )}
+
           {!unresolved && delayValue === -2 && (
             <Widget>
               <BaseLoading />

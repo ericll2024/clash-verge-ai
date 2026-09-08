@@ -1,0 +1,576 @@
+import {
+  AutoAwesomeRounded,
+  CloseRounded,
+  PlayArrowRounded,
+  SecurityRounded,
+  StopRounded,
+} from '@mui/icons-material'
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  IconButton,
+  LinearProgress,
+  List,
+  ListItem,
+  ListItemText,
+  Stack,
+  Typography,
+  alpha,
+  useTheme,
+} from '@mui/material'
+import { useCallback, useRef, useState } from 'react'
+
+import { useProxiesData } from '@/providers/app-data-context'
+import {
+  aiGroupService,
+  type AiUnlockResult,
+  type IpPureInfo,
+} from '@/services/ai-group-service'
+import { enhanceProfiles } from '@/services/cmds'
+import { showNotice } from '@/services/notice-service'
+import type { ProxyGroupView, ResolvedProxyMember } from '@/types/proxy-view'
+
+interface Props {
+  group: ProxyGroupView
+  allMembers?: ResolvedProxyMember[]
+  onRefresh?: () => void
+}
+
+interface TestItemState {
+  nodeName: string
+  status: 'pending' | 'testing' | 'done' | 'failed'
+  aiResult?: AiUnlockResult
+  ippureResult?: IpPureInfo
+}
+
+export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
+  const theme = useTheme()
+  const { proxyView } = useProxiesData()
+
+  const [openModal, setOpenModal] = useState(false)
+  const [modalMode, setModalMode] = useState<'ai' | 'ippure'>('ai')
+  const [isRunning, setIsRunning] = useState(false)
+  const abortControllerRef = useRef<boolean>(false)
+
+  const [testList, setTestList] = useState<TestItemState[]>([])
+  const [currentIndex, setCurrentIndex] = useState(0)
+
+  // 获取可测试的节点名称列表
+  const getCandidateNodes = useCallback(() => {
+    // 1. 优先从 proxyView.records 中取真实节点名称 (注意: key 是内部 recordId 如 c:53，n.name 才是真实节点名称)
+    if (proxyView?.records) {
+      const names = Object.values(proxyView.records)
+        .map((n) => n.name)
+        .filter(
+          (n) =>
+            Boolean(n) &&
+            n !== 'DIRECT' &&
+            n !== 'REJECT' &&
+            n !== 'GLOBAL' &&
+            n !== 'AI分组',
+        )
+      const unique = Array.from(new Set(names))
+      if (unique.length > 0) return unique
+    }
+    // 2. 如果 allMembers 存在
+    if (allMembers && allMembers.length > 0) {
+      const names = allMembers
+        .map((m) => m.ref.name)
+        .filter(
+          (n) =>
+            Boolean(n) &&
+            n !== 'DIRECT' &&
+            n !== 'REJECT' &&
+            n !== 'GLOBAL' &&
+            n !== 'AI分组',
+        )
+      const unique = Array.from(new Set(names))
+      if (unique.length > 0) return unique
+    }
+    // 3. 否则从所有分组收集节点名称
+    if (proxyView?.groups) {
+      const groupNodes = proxyView.groups
+        .filter((g) => g.name !== 'AI分组' && g.name !== 'GLOBAL')
+        .flatMap((g) => g.members.map((m) => m.name))
+        .filter(
+          (n) =>
+            Boolean(n) &&
+            n !== 'DIRECT' &&
+            n !== 'REJECT' &&
+            n !== 'GLOBAL' &&
+            n !== 'AI分组',
+        )
+      const unique = Array.from(new Set(groupNodes))
+      if (unique.length > 0) return unique
+    }
+    // 4. 兜底当前组的成员
+    return group.members
+      .map((m) => m.name)
+      .filter((n) => n && n !== 'DIRECT' && n !== 'REJECT' && n !== 'AI分组')
+  }, [allMembers, group.members, proxyView?.groups, proxyView?.records])
+
+  // 打开 AI 测试弹窗
+  const handleOpenAiTest = () => {
+    const candidates = getCandidateNodes()
+    if (candidates.length === 0) {
+      showNotice.error('未找到可用代理节点以进行测试')
+      return
+    }
+    setModalMode('ai')
+    setTestList(
+      candidates.map((nodeName) => ({
+        nodeName,
+        status: 'pending',
+      })),
+    )
+    setCurrentIndex(0)
+    setOpenModal(true)
+  }
+
+  // 打开 IPPure 纯净度检测弹窗 (只测 AI 分组下的节点)
+  const handleOpenIpPureTest = () => {
+    const aiMembers = group.members
+      .map((m) => m.name)
+      .filter((n) => n && n !== 'DIRECT' && n !== 'REJECT')
+
+    if (aiMembers.length === 0) {
+      showNotice.error('AI 分组下暂无节点，请先进行 AI 节点测试以筛选可用节点')
+      return
+    }
+
+    setModalMode('ippure')
+    setTestList(
+      aiMembers.map((nodeName) => ({
+        nodeName,
+        status: 'pending',
+        ippureResult: aiGroupService.getCachedIpPure(nodeName),
+      })),
+    )
+    setCurrentIndex(0)
+    setOpenModal(true)
+  }
+
+  // 执行测试循环
+  const startTesting = async () => {
+    if (testList.length === 0) return
+    setIsRunning(true)
+    abortControllerRef.current = false
+
+    const updatedList = [...testList]
+
+    for (let i = 0; i < updatedList.length; i++) {
+      if (abortControllerRef.current) break
+
+      setCurrentIndex(i)
+      updatedList[i].status = 'testing'
+      setTestList([...updatedList])
+
+      const nodeName = updatedList[i].nodeName
+
+      try {
+        if (modalMode === 'ai') {
+          const aiRes = await aiGroupService.checkNodeAiUnlock(nodeName)
+          updatedList[i].aiResult = aiRes
+          updatedList[i].status = 'done'
+        } else {
+          const ipRes = await aiGroupService.checkNodeIpPure(nodeName)
+          updatedList[i].ippureResult = ipRes
+          updatedList[i].status = 'done'
+        }
+      } catch (err) {
+        console.error(`测试节点 ${nodeName} 失败:`, err)
+        updatedList[i].status = 'failed'
+      }
+
+      setTestList([...updatedList])
+      // 稍微间隔，避免请求过密
+      await new Promise((r) => setTimeout(r, 200))
+    }
+
+    setIsRunning(false)
+
+    // 如果是 AI 测试完成，自动筛选合格节点并同步
+    if (modalMode === 'ai' && !abortControllerRef.current) {
+      const qualified = updatedList
+        .filter((item) => item.aiResult?.qualified)
+        .map((item) => item.nodeName)
+
+      if (qualified.length > 0) {
+        try {
+          await aiGroupService.saveAiNodes(qualified)
+          await enhanceProfiles()
+          onRefresh?.()
+          showNotice.success(
+            `测试完成！已自动将 ${qualified.length} 个合格节点同步到 AI 分组`,
+          )
+        } catch (e) {
+          console.error('自动同步 AI 节点失败:', e)
+        }
+      } else {
+        showNotice.info('测试完成，未发现同时解锁 ChatGPT 与 Gemini 的节点')
+      }
+    }
+  }
+
+  const stopTesting = () => {
+    abortControllerRef.current = true
+    setIsRunning(false)
+  }
+
+  // 手动应用已选/合格节点到 AI 分组
+  const handleApplyQualified = async () => {
+    const qualified = testList
+      .filter((item) => item.aiResult?.qualified)
+      .map((item) => item.nodeName)
+
+    if (qualified.length === 0) {
+      showNotice.error('当前无合格节点可加入')
+      return
+    }
+
+    try {
+      await aiGroupService.saveAiNodes(qualified)
+      await enhanceProfiles()
+      onRefresh?.()
+      showNotice.success(`已保存 ${qualified.length} 个节点到 AI 分组`)
+      setOpenModal(false)
+    } catch (err: any) {
+      showNotice.error('保存 AI 节点失败', err)
+    }
+  }
+
+  const completedCount = testList.filter(
+    (item) => item.status === 'done' || item.status === 'failed',
+  ).length
+  const qualifiedCount = testList.filter(
+    (item) => item.aiResult?.qualified,
+  ).length
+  const progressPercent =
+    testList.length > 0 ? (completedCount / testList.length) * 100 : 0
+
+  return (
+    <>
+      <Stack
+        direction="row"
+        spacing={0.75}
+        sx={{ ml: 1, alignItems: 'center' }}
+      >
+        <Button
+          size="small"
+          variant="contained"
+          color="primary"
+          onClick={handleOpenAiTest}
+          startIcon={<AutoAwesomeRounded fontSize="small" />}
+          sx={{
+            fontSize: '12px',
+            textTransform: 'none',
+            px: 1.25,
+            py: 0.25,
+            height: '28px',
+            fontWeight: 600,
+            boxShadow: 'none',
+            borderRadius: 1.5,
+          }}
+        >
+          AI 节点测试
+        </Button>
+
+        <Button
+          size="small"
+          variant="outlined"
+          color="inherit"
+          onClick={handleOpenIpPureTest}
+          startIcon={<SecurityRounded fontSize="small" color="info" />}
+          sx={{
+            fontSize: '12px',
+            textTransform: 'none',
+            px: 1.25,
+            py: 0.25,
+            height: '28px',
+            fontWeight: 500,
+            borderRadius: 1.5,
+          }}
+        >
+          测纯净度
+        </Button>
+      </Stack>
+
+      <Dialog
+        open={openModal}
+        onClose={isRunning ? undefined : () => setOpenModal(false)}
+        maxWidth="sm"
+        fullWidth
+        slotProps={{
+          paper: {
+            sx: { borderRadius: 2, p: 1 },
+          },
+        }}
+      >
+        <DialogTitle
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            pb: 1,
+          }}
+        >
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            {modalMode === 'ai' ? (
+              <AutoAwesomeRounded color="primary" />
+            ) : (
+              <SecurityRounded color="info" />
+            )}
+            <Typography variant="h6" sx={{ fontWeight: 600, fontSize: '18px' }}>
+              {modalMode === 'ai'
+                ? 'AI 专用节点测试 (GPT & Gemini)'
+                : 'IPPure 节点纯净度检测'}
+            </Typography>
+          </Box>
+          <IconButton
+            size="small"
+            disabled={isRunning}
+            onClick={() => setOpenModal(false)}
+          >
+            <CloseRounded />
+          </IconButton>
+        </DialogTitle>
+
+        <DialogContent dividers sx={{ pt: 1.5 }}>
+          {modalMode === 'ai' ? (
+            <Alert severity="info" sx={{ mb: 2, fontSize: '13px' }}>
+              测试候选节点是否解锁 <b>ChatGPT Web</b> 与 <b>Google Gemini</b>
+              。测试完成后，支持上述两项服务的节点将<b>自动加入【AI分组】</b>
+              ，且规则会自动将 AI 流量路由至该组。
+            </Alert>
+          ) : (
+            <Alert severity="info" sx={{ mb: 2, fontSize: '13px' }}>
+              通过 <b>https://my.ippure.com/v1/info</b> 检测 <b>AI分组下节点</b>{' '}
+              的出口 IP 风险欺诈分、住宅/机房属性和归属地。
+            </Alert>
+          )}
+
+          {/* 进度条 */}
+          <Box sx={{ mb: 2 }}>
+            <Box
+              sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}
+            >
+              <Typography variant="caption" color="text.secondary">
+                检测进度: {completedCount} / {testList.length}
+              </Typography>
+              {modalMode === 'ai' && (
+                <Typography
+                  variant="caption"
+                  sx={{ fontWeight: 600, color: 'success.main' }}
+                >
+                  合格节点: {qualifiedCount}
+                </Typography>
+              )}
+            </Box>
+            <LinearProgress
+              variant="determinate"
+              value={progressPercent}
+              sx={{ height: 6, borderRadius: 3 }}
+            />
+          </Box>
+
+          {/* 节点检测列表 */}
+          <List
+            dense
+            disablePadding
+            sx={{
+              maxHeight: 340,
+              overflowY: 'auto',
+              border: '1px solid rgba(128,128,128,0.15)',
+              borderRadius: 1.5,
+              p: 0.5,
+            }}
+          >
+            {testList.map((item, idx) => {
+              const rating = aiGroupService.getRating(
+                item.ippureResult?.fraudScore,
+              )
+              return (
+                <ListItem
+                  key={item.nodeName}
+                  sx={{
+                    borderRadius: 1,
+                    mb: 0.5,
+                    bgcolor:
+                      idx === currentIndex && isRunning
+                        ? alpha(theme.palette.primary.main, 0.08)
+                        : 'transparent',
+                  }}
+                >
+                  <ListItemText
+                    primary={
+                      <Typography
+                        variant="body2"
+                        sx={{ fontWeight: 500, fontSize: '13px' }}
+                      >
+                        {item.nodeName}
+                      </Typography>
+                    }
+                    secondary={
+                      modalMode === 'ai' ? (
+                        item.aiResult ? (
+                          <Box
+                            sx={{
+                              display: 'flex',
+                              gap: 1,
+                              mt: 0.25,
+                              fontSize: '11px',
+                            }}
+                          >
+                            <span>
+                              ChatGPT:{' '}
+                              <b
+                                style={{
+                                  color: item.aiResult.gptOk
+                                    ? '#2e7d32'
+                                    : '#d32f2f',
+                                }}
+                              >
+                                {item.aiResult.gptOk
+                                  ? `成功 ${item.aiResult.gptRegion || ''}`
+                                  : item.aiResult.gptStatus}
+                              </b>
+                            </span>
+                            <span>
+                              Gemini:{' '}
+                              <b
+                                style={{
+                                  color: item.aiResult.geminiOk
+                                    ? '#2e7d32'
+                                    : '#d32f2f',
+                                }}
+                              >
+                                {item.aiResult.geminiOk
+                                  ? `成功 ${item.aiResult.geminiRegion || ''}`
+                                  : item.aiResult.geminiStatus}
+                              </b>
+                            </span>
+                          </Box>
+                        ) : null
+                      ) : item.ippureResult ? (
+                        <Box
+                          sx={{
+                            display: 'flex',
+                            gap: 1,
+                            mt: 0.25,
+                            fontSize: '11px',
+                          }}
+                        >
+                          <span>IP: {item.ippureResult.ip}</span>
+                          <span>
+                            欺诈分: <b>{item.ippureResult.fraudScore ?? '-'}</b>
+                          </span>
+                          <span>
+                            {item.ippureResult.isResidential
+                              ? '原生住宅'
+                              : '数据中心'}
+                          </span>
+                        </Box>
+                      ) : null
+                    }
+                  />
+
+                  {/* 状态徽章 */}
+                  {item.status === 'testing' && (
+                    <CircularProgress size={16} thickness={5} sx={{ mr: 1 }} />
+                  )}
+                  {item.status === 'done' && modalMode === 'ai' && (
+                    <Chip
+                      size="small"
+                      label={item.aiResult?.qualified ? '合格' : '不合格'}
+                      color={item.aiResult?.qualified ? 'success' : 'default'}
+                      variant={item.aiResult?.qualified ? 'filled' : 'outlined'}
+                      sx={{ height: 22, fontSize: '11px', fontWeight: 600 }}
+                    />
+                  )}
+                  {item.status === 'done' && modalMode === 'ippure' && (
+                    <Chip
+                      size="small"
+                      label={`纯净度 ${rating.score}`}
+                      sx={{
+                        height: 22,
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        bgcolor: rating.bgColor,
+                        color: rating.color,
+                        border: `1px solid ${alpha(rating.color, 0.3)}`,
+                      }}
+                    />
+                  )}
+                  {item.status === 'failed' && (
+                    <Chip
+                      size="small"
+                      label="失败"
+                      color="error"
+                      variant="outlined"
+                      sx={{ height: 22, fontSize: '11px' }}
+                    />
+                  )}
+                </ListItem>
+              )
+            })}
+          </List>
+        </DialogContent>
+
+        <DialogActions sx={{ p: 1.5, justifyContent: 'space-between' }}>
+          <Box>
+            {modalMode === 'ai' && qualifiedCount > 0 && !isRunning && (
+              <Button
+                variant="contained"
+                color="success"
+                size="small"
+                onClick={handleApplyQualified}
+              >
+                应用 {qualifiedCount} 个节点到 AI 分组
+              </Button>
+            )}
+          </Box>
+
+          <Stack direction="row" spacing={1}>
+            {isRunning ? (
+              <Button
+                variant="outlined"
+                color="error"
+                size="small"
+                onClick={stopTesting}
+                startIcon={<StopRounded />}
+              >
+                停止测试
+              </Button>
+            ) : (
+              <Button
+                variant="contained"
+                color="primary"
+                size="small"
+                onClick={startTesting}
+                startIcon={<PlayArrowRounded />}
+              >
+                {completedCount > 0 ? '重新开始' : '开始测试'}
+              </Button>
+            )}
+            <Button
+              variant="outlined"
+              color="inherit"
+              size="small"
+              disabled={isRunning}
+              onClick={() => setOpenModal(false)}
+            >
+              关闭
+            </Button>
+          </Stack>
+        </DialogActions>
+      </Dialog>
+    </>
+  )
+}

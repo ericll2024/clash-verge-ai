@@ -768,6 +768,7 @@ pub async fn enhance(profiles: &IProfiles) -> Result<(Mapping, HashSet<String>, 
     let config = authoritative.enforce(config);
     let config = ensure_lan_bind_address(config);
 
+    let config = crate::feat::ai_group::enhance_ai_group(config).await;
     let config = cleanup_proxy_groups(config);
     let config = use_sort(config);
 
