@@ -174,10 +174,12 @@ class AiGroupService {
 
   /**
    * 计算 IPPure 风险评级与对应显示（与 ippure.com 网站一致）
-   * 0-25%: 安全
-   * 26-50%: 轻度风险
-   * 51-70%: 中度风险 (例如: 63% 中度风险)
-   * 71-100%: 高度风险
+   * 0-15%: 极度纯净 (#166534)
+   * 15-25%: 纯净 (#22c55e)
+   * 25-40%: 中性 (#84cc16)
+   * 40-50%: 轻度风险 (#eab308)
+   * 50-70%: 中度风险 (#f97316)
+   * 70-100%: 极度风险 (#dc2626)
    */
   public getRating(fraudScore?: number): {
     fraudScore: number
@@ -187,7 +189,7 @@ class AiGroupService {
     color: string
     bgColor: string
   } {
-    if (fraudScore === undefined || fraudScore === null) {
+    if (fraudScore === undefined || fraudScore === null || fraudScore < 0) {
       return {
         fraudScore: -1,
         score: -1,
@@ -199,14 +201,34 @@ class AiGroupService {
     }
 
     const pureScore = Math.max(0, 100 - fraudScore)
+    if (fraudScore <= 15) {
+      return {
+        fraudScore,
+        score: pureScore,
+        label: '极度纯净',
+        text: `${fraudScore}% 极度纯净`,
+        color: '#166534',
+        bgColor: 'rgba(22, 101, 52, 0.12)',
+      }
+    }
     if (fraudScore <= 25) {
       return {
         fraudScore,
         score: pureScore,
-        label: '安全',
-        text: `${fraudScore}% 安全`,
-        color: '#2e7d32',
-        bgColor: 'rgba(46, 125, 50, 0.12)',
+        label: '纯净',
+        text: `${fraudScore}% 纯净`,
+        color: '#22c55e',
+        bgColor: 'rgba(34, 197, 94, 0.12)',
+      }
+    }
+    if (fraudScore <= 40) {
+      return {
+        fraudScore,
+        score: pureScore,
+        label: '中性',
+        text: `${fraudScore}% 中性`,
+        color: '#84cc16',
+        bgColor: 'rgba(132, 204, 22, 0.12)',
       }
     }
     if (fraudScore <= 50) {
@@ -215,8 +237,8 @@ class AiGroupService {
         score: pureScore,
         label: '轻度风险',
         text: `${fraudScore}% 轻度风险`,
-        color: '#0288d1',
-        bgColor: 'rgba(2, 136, 209, 0.12)',
+        color: '#eab308',
+        bgColor: 'rgba(234, 179, 8, 0.12)',
       }
     }
     if (fraudScore <= 70) {
@@ -225,17 +247,17 @@ class AiGroupService {
         score: pureScore,
         label: '中度风险',
         text: `${fraudScore}% 中度风险`,
-        color: '#ed6c02',
-        bgColor: 'rgba(237, 108, 2, 0.12)',
+        color: '#f97316',
+        bgColor: 'rgba(249, 115, 22, 0.12)',
       }
     }
     return {
       fraudScore,
       score: pureScore,
-      label: '高度风险',
-      text: `${fraudScore}% 高度风险`,
-      color: '#d32f2f',
-      bgColor: 'rgba(211, 47, 47, 0.12)',
+      label: '极度风险',
+      text: `${fraudScore}% 极度风险`,
+      color: '#dc2626',
+      bgColor: 'rgba(220, 38, 38, 0.12)',
     }
   }
 }

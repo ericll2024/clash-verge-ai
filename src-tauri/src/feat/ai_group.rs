@@ -100,10 +100,15 @@ pub async fn enhance_ai_group(mut config: Mapping) -> Mapping {
         .unwrap_or_default();
 
     // Determine members of AI分组:
-    // If user has qualified nodes from test, use them directly.
-    // If empty (e.g. before first test), include all proxies from profile so user can test any node.
+    // Put qualified AI nodes first, then append other proxies so select_node_for_group never fails on candidate nodes during testing.
     let mut group_proxies: Vec<String> = if !ai_config.nodes.is_empty() {
-        ai_config.nodes.clone()
+        let mut list = ai_config.nodes.clone();
+        for p in &all_proxy_names {
+            if !list.contains(p) {
+                list.push(p.clone());
+            }
+        }
+        list
     } else if !all_proxy_names.is_empty() {
         all_proxy_names.clone()
     } else {
