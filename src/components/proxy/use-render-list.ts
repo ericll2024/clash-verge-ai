@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { useRuntimeConfig } from '@/hooks/use-clash'
 import { useGroupsDelays } from '@/hooks/use-group-delays'
 import { useVerge } from '@/hooks/use-verge'
 import { useAppRefreshers, useProxiesData } from '@/providers/app-data-context'
 import delayManager, { type DelaySnapshot } from '@/services/delay'
+import { sortRulesService } from '@/services/sort-rules-service'
 import {
   isInteractableMember,
   resolveMember,
@@ -222,8 +223,17 @@ export const useRenderList = (
 
   const groupCacheRef = useRef<Map<string, GroupCache>>(new Map())
   const prevListRef = useRef<IRenderItem[]>([])
+  const [sortVersion, setSortVersion] = useState(0)
+
+  useEffect(() => {
+    return sortRulesService.subscribe(() => {
+      groupCacheRef.current.clear()
+      setSortVersion((v) => v + 1)
+    })
+  }, [])
 
   const renderList = useMemo<IRenderItem[]>(() => {
+    void sortVersion
     if (!proxyView) return []
 
     if (isChainMode) {
@@ -366,6 +376,7 @@ export const useRenderList = (
     mode,
     proxyView,
     selectedGroup,
+    sortVersion,
   ])
 
   return {

@@ -1,9 +1,7 @@
-import AccessTimeRounded from '@mui/icons-material/AccessTimeRounded'
 import MyLocationRounded from '@mui/icons-material/MyLocationRounded'
 import NetworkCheckRounded from '@mui/icons-material/NetworkCheckRounded'
 import SearchOffRounded from '@mui/icons-material/SearchOffRounded'
 import SearchRounded from '@mui/icons-material/SearchRounded'
-import SortByAlphaRounded from '@mui/icons-material/SortByAlphaRounded'
 import SortRounded from '@mui/icons-material/SortRounded'
 import VisibilityOffRounded from '@mui/icons-material/VisibilityOffRounded'
 import VisibilityRounded from '@mui/icons-material/VisibilityRounded'
@@ -11,7 +9,7 @@ import WifiTetheringOffRounded from '@mui/icons-material/WifiTetheringOffRounded
 import WifiTetheringRounded from '@mui/icons-material/WifiTetheringRounded'
 import { Box, IconButton, type SxProps, TextField } from '@mui/material'
 import { useDebounceFn } from 'ahooks'
-import { memo, useEffect, useRef } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 
@@ -20,7 +18,7 @@ import delayManager from '@/services/delay'
 
 import { BaseSearchBox, type SearchState } from '../base'
 
-import type { ProxySortType } from './use-filter-sort'
+import { ProxySortDialog } from './proxy-sort-dialog'
 import type { HeadState } from './use-head-state'
 
 interface Props {
@@ -46,7 +44,6 @@ export const ProxyGroupTools = memo(function ProxyGroupTools(props: Props) {
 
   const {
     showType,
-    sortType,
     filterText,
     textState,
     testUrl,
@@ -63,6 +60,7 @@ export const ProxyGroupTools = memo(function ProxyGroupTools(props: Props) {
     'http://cp.cloudflare.com/generate_204'
 
   const inputRef = useRef<HTMLInputElement>(null)
+  const [sortAnchorEl, setSortAnchorEl] = useState<HTMLElement | null>(null)
 
   useEffect(() => {
     delayManager.setUrl(groupName, testUrl?.trim() || url || defaultLatencyUrl)
@@ -175,28 +173,24 @@ export const ProxyGroupTools = memo(function ProxyGroupTools(props: Props) {
       <IconButton
         size="small"
         color="inherit"
-        title={
-          [
-            t('proxies.page.tooltips.sortDefault'),
-            t('proxies.page.tooltips.sortDelay'),
-            t('proxies.page.tooltips.sortName'),
-          ][sortType]
-        }
+        title="排列方式"
         onClick={(e) => {
           e.preventDefault()
           e.stopPropagation()
           if (!headState.open)
             // eslint-disable-next-line @eslint-react/dom-no-flush-sync
             flushSync(() => onHeadState({ open: true }))
-          onHeadState({
-            sortType: ((sortType + 1) % 3) as ProxySortType,
-          })
+          setSortAnchorEl(e.currentTarget)
         }}
       >
-        {sortType !== 1 && sortType !== 2 && <SortRounded fontSize="inherit" />}
-        {sortType === 1 && <AccessTimeRounded fontSize="inherit" />}
-        {sortType === 2 && <SortByAlphaRounded fontSize="inherit" />}
+        <SortRounded fontSize="inherit" />
       </IconButton>
+
+      <ProxySortDialog
+        open={Boolean(sortAnchorEl)}
+        anchorEl={sortAnchorEl}
+        onClose={() => setSortAnchorEl(null)}
+      />
 
       <IconButton
         size="small"

@@ -1,7 +1,12 @@
-import { CheckCircleOutlineRounded } from '@mui/icons-material'
+import {
+  CheckCircleOutlineRounded,
+  StarBorderRounded,
+  StarRounded,
+} from '@mui/icons-material'
 import {
   alpha,
   Box,
+  IconButton,
   ListItem,
   ListItemButton,
   ListItemIcon,
@@ -10,11 +15,13 @@ import {
   type SxProps,
   type Theme,
 } from '@mui/material'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { BaseLoading } from '@/components/base'
 import { useProxyDelayState } from '@/hooks/use-proxy-delay-state'
 import delayManager from '@/services/delay'
+import { sortRulesService } from '@/services/sort-rules-service'
 import {
   memberDetails,
   type ProxyGroupView,
@@ -65,6 +72,16 @@ export const ProxyItem = (props: Props) => {
     group.name,
   )
 
+  const [isFavorite, setIsFavorite] = useState(() =>
+    sortRulesService.isFavoriteNode(name),
+  )
+
+  useEffect(() => {
+    return sortRulesService.subscribe(() => {
+      setIsFavorite(sortRulesService.isFavoriteNode(name))
+    })
+  }, [name])
+
   return (
     <ListItem sx={sx}>
       <ListItemButton
@@ -83,6 +100,7 @@ export const ProxyItem = (props: Props) => {
               '&:hover .the-check': { display: !showDelay ? 'block' : 'none' },
               '&:hover .the-delay': { display: showDelay ? 'block' : 'none' },
               '&:hover .the-icon': { display: 'none' },
+              '&:hover .the-star': { display: 'inline-flex' },
               '&.Mui-selected': {
                 width: `calc(100% + 3px)`,
                 marginLeft: `-3px`,
@@ -148,6 +166,32 @@ export const ProxyItem = (props: Props) => {
             display: isPreset ? 'none' : '',
           }}
         >
+          {!unresolved && (
+            <IconButton
+              size="small"
+              className="the-star"
+              title={isFavorite ? '取消收藏' : '收藏置顶'}
+              onClick={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                sortRulesService.toggleFavoriteNode(name)
+              }}
+              sx={{
+                p: 0.25,
+                mr: 0.5,
+                color: isFavorite ? '#f59e0b' : 'text.disabled',
+                display: isFavorite ? 'inline-flex' : 'none',
+                '&:hover': { color: '#f59e0b' },
+              }}
+            >
+              {isFavorite ? (
+                <StarRounded sx={{ fontSize: 18 }} />
+              ) : (
+                <StarBorderRounded sx={{ fontSize: 18 }} />
+              )}
+            </IconButton>
+          )}
+
           {group.name === 'AI分组' && !unresolved && (
             <AIGroupBadge nodeName={name} groupName={group.name} />
           )}

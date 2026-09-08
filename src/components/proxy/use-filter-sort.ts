@@ -1,11 +1,16 @@
+import { aiGroupService } from '@/services/ai-group-service'
 import delayManager from '@/services/delay'
+import {
+  type SortRuleId,
+  sortRulesService,
+} from '@/services/sort-rules-service'
 import { memberDetails } from '@/types/proxy-view'
 import { compareByDelay, DEFAULT_DELAY_TIMEOUT } from '@/utils/delay'
 import { compileStringMatcher } from '@/utils/search-matcher'
 
 import type { ResolvedMemberOccurrence } from './use-render-list'
 
-export type ProxySortType = 0 | 1 | 2
+export type ProxySortType = 0 | 1 | 2 | 3
 
 export type ProxySearchState = {
   matchCase?: boolean
@@ -82,21 +87,89 @@ function filterProxies(
   return proxies.filter(({ member }) => compiled.matcher(member.ref.name))
 }
 
-function sortProxies(
+export function cascadeSortProxies(
   proxies: ResolvedMemberOccurrence[],
   groupName: string,
-  sortType: ProxySortType,
+  sortRules: SortRuleId[],
   latencyTimeout?: number,
-) {
-  if (!proxies) return []
-  if (sortType === 0) return proxies
+): ResolvedMemberOccurrence[] {
+  if (!proxies || proxies.length <= 1) return proxies || []
 
   const effectiveTimeout =
     typeof latencyTimeout === 'number' && latencyTimeout > 0
       ? latencyTimeout
       : DEFAULT_DELAY_TIMEOUT
 
-  if (sortType === 1 && proxies.length > 1) {
+  const favorites = sortRulesService.getFavoriteNodes()
+
+  const items = proxies.map((proxy, originalIndex) => {
+    const name = proxy.member.ref.name
+    const cached = aiGroupService.getCachedIpPure(name)
+    return {
+      proxy,
+      name,
+      originalIndex,
+      delay: delayManager.getDelayFix(proxy.member, groupName),
+      isFav: favorites.has(name),
+      fraudScore:
+        cached?.fraudScore !== undefined && cached?.fraudScore !== null
+          ? cached.fraudScore
+          : null,
+    }
+  })
+
+  items.sort((a, b) => {
+    for (const rule of sortRules) {
+      if (rule === 'ippure') {
+        const hasA = a.fraudScore !== null
+        const hasB = b.fraudScore !== null
+        if (hasA && hasB) {
+          if (a.fraudScore !== b.fraudScore) {
+            return (a.fraudScore as number) - (b.fraudScore as number)
+          }
+        } else if (hasA && !hasB) {
+          return -1
+        } else if (!hasA && hasB) {
+          return 1
+        }
+      } else if (rule === 'favorite') {
+        if (a.isFav !== b.isFav) {
+          return a.isFav ? -1 : 1
+        }
+      } else if (rule === 'delay') {
+        const cmp = compareByDelay(a.delay, b.delay, effectiveTimeout)
+        if (cmp !== 0) return cmp
+      } else if (rule === 'name') {
+        const cmp = a.name.localeCompare(b.name)
+        if (cmp !== 0) return cmp
+      } else if (rule === 'default') {
+        if (a.originalIndex !== b.originalIndex) {
+          return a.originalIndex - b.originalIndex
+        }
+      }
+    }
+    return 0
+  })
+
+  return items.map((item) => item.proxy)
+}
+
+function sortProxies(
+  proxies: ResolvedMemberOccurrence[],
+  groupName: string,
+  sortType: ProxySortType,
+  latencyTimeout?: number,
+) {
+  if (!proxies || proxies.length <= 1) return proxies || []
+
+  const effectiveTimeout =
+    typeof latencyTimeout === 'number' && latencyTimeout > 0
+      ? latencyTimeout
+      : DEFAULT_DELAY_TIMEOUT
+
+  if (sortType === 0) return proxies
+
+  if (sortType === 1) {
     return proxies
       .map((proxy) => ({
         proxy,
@@ -105,10 +178,17 @@ function sortProxies(
       .sort((a, b) => compareByDelay(a.delay, b.delay, effectiveTimeout))
       .map(({ proxy }) => proxy)
   }
-  const list = proxies.slice()
-  if (sortType !== 1) {
+
+  if (sortType === 2) {
+    const list = proxies.slice()
     list.sort((a, b) => a.member.ref.name.localeCompare(b.member.ref.name))
+    return list
   }
 
-  return list
+  return cascadeSortProxies(
+    proxies,
+    groupName,
+    sortRulesService.getSortRules(),
+    latencyTimeout,
+  )
 }

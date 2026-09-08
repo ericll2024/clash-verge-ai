@@ -1,5 +1,4 @@
 import {
-  AccessTimeRounded,
   MyLocationRounded,
   NetworkCheckRounded,
   SearchOffRounded,
@@ -8,7 +7,6 @@ import {
   VisibilityOffRounded,
   WifiTetheringRounded,
   WifiTetheringOffRounded,
-  SortByAlphaRounded,
   SortRounded,
 } from '@mui/icons-material'
 import { Box, IconButton, TextField, type SxProps } from '@mui/material'
@@ -20,7 +18,7 @@ import { useVerge } from '@/hooks/use-verge'
 import delayManager from '@/services/delay'
 import { debugLog } from '@/utils/debug'
 
-import type { ProxySortType } from './use-filter-sort'
+import { ProxySortDialog } from './proxy-sort-dialog'
 import type { HeadState } from './use-head-state'
 
 interface Props {
@@ -46,7 +44,6 @@ export const ProxyHead = ({
 }: Props) => {
   const {
     showType,
-    sortType,
     filterText,
     textState,
     testUrl,
@@ -57,6 +54,7 @@ export const ProxyHead = ({
 
   const { t } = useTranslation()
   const [autoFocus, setAutoFocus] = useState(false)
+  const [sortAnchorEl, setSortAnchorEl] = useState<HTMLElement | null>(null)
 
   useEffect(() => {
     // fix the focus conflict
@@ -104,21 +102,17 @@ export const ProxyHead = ({
       <IconButton
         size="small"
         color="inherit"
-        title={
-          [
-            t('proxies.page.tooltips.sortDefault'),
-            t('proxies.page.tooltips.sortDelay'),
-            t('proxies.page.tooltips.sortName'),
-          ][sortType]
-        }
-        onClick={() =>
-          onHeadState({ sortType: ((sortType + 1) % 3) as ProxySortType })
-        }
+        title="排列方式"
+        onClick={(e) => setSortAnchorEl(e.currentTarget)}
       >
-        {sortType !== 1 && sortType !== 2 && <SortRounded />}
-        {sortType === 1 && <AccessTimeRounded />}
-        {sortType === 2 && <SortByAlphaRounded />}
+        <SortRounded />
       </IconButton>
+
+      <ProxySortDialog
+        open={Boolean(sortAnchorEl)}
+        anchorEl={sortAnchorEl}
+        onClose={() => setSortAnchorEl(null)}
+      />
 
       <IconButton
         size="small"

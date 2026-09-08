@@ -95,37 +95,76 @@ static NODE_TEST_MUTEX: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new((
 
 async fn test_single_ai_target(client: &Client, target: &str) -> AiSiteUnlockItem {
     let lower = target.trim().to_lowercase();
-    if lower == "chatgpt" || lower == "chatgpt web" {
+    if lower.contains("chatgpt") || lower.contains("openai") {
         let res = clash_verge_media_unlock::check_media_unlock_item(client, "ChatGPT Web").await;
         let item = res.unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("ChatGPT Web", "Failed", None));
         let ok = item.status == "Yes";
         AiSiteUnlockItem {
-            name: "ChatGPT".to_string(),
+            name: "ChatGPT / OpenAI".to_string(),
             ok,
             status: if ok { "成功".to_string() } else { item.status },
             region: item.region,
         }
-    } else if lower == "claude" {
+    } else if lower.contains("claude") || lower.contains("anthropic") {
         let res = clash_verge_media_unlock::check_media_unlock_item(client, "Claude").await;
         let item = res.unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("Claude", "Failed", None));
         let ok = item.status == "Yes";
         AiSiteUnlockItem {
-            name: "Claude".to_string(),
+            name: "Claude (Anthropic)".to_string(),
             ok,
             status: if ok { "成功".to_string() } else { item.status },
             region: item.region,
         }
-    } else if lower == "gemini" {
+    } else if lower.contains("gemini") || lower.contains("google") {
         let res = clash_verge_media_unlock::check_media_unlock_item(client, "Gemini").await;
         let item = res.unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("Gemini", "Failed", None));
         let ok = item.status == "Yes";
         AiSiteUnlockItem {
-            name: "Gemini".to_string(),
+            name: "Gemini (Google)".to_string(),
             ok,
             status: if ok { "成功".to_string() } else { item.status },
             region: item.region,
         }
-    } else if lower == "copilot" || lower == "github copilot" {
+    } else if lower.contains("telegram") {
+        match client.get("https://api.telegram.org").send().await {
+            Ok(resp) => {
+                let status = resp.status().as_u16();
+                let ok = status < 500;
+                AiSiteUnlockItem {
+                    name: "Telegram".to_string(),
+                    ok,
+                    status: if ok { "成功".to_string() } else { format!("HTTP {status}") },
+                    region: None,
+                }
+            }
+            Err(_) => AiSiteUnlockItem {
+                name: "Telegram".to_string(),
+                ok: false,
+                status: "连接失败".to_string(),
+                region: None,
+            },
+        }
+    } else if lower.contains("grok") || lower.contains("xai") || lower == "x.ai" {
+        match client.get("https://grok.com").send().await {
+            Ok(resp) => {
+                let status = resp.status().as_u16();
+                let ok = status < 400;
+                let region = resp.headers().get("cf-ipcountry").and_then(|h| h.to_str().ok()).map(String::from);
+                AiSiteUnlockItem {
+                    name: "Grok (xAI)".to_string(),
+                    ok,
+                    status: if ok { "成功".to_string() } else { format!("HTTP {status}") },
+                    region,
+                }
+            }
+            Err(_) => AiSiteUnlockItem {
+                name: "Grok (xAI)".to_string(),
+                ok: false,
+                status: "连接失败".to_string(),
+                region: None,
+            },
+        }
+    } else if lower.contains("copilot") {
         match client.get("https://api.githubcopilot.com").send().await {
             Ok(resp) => {
                 let region = resp
@@ -135,7 +174,7 @@ async fn test_single_ai_target(client: &Client, target: &str) -> AiSiteUnlockIte
                     .map(|s| s.to_string());
                 let ok = resp.status().as_u16() < 500;
                 AiSiteUnlockItem {
-                    name: "GitHub Copilot".to_string(),
+                    name: "Copilot (微软)".to_string(),
                     ok,
                     status: if ok {
                         "成功".to_string()
@@ -146,7 +185,87 @@ async fn test_single_ai_target(client: &Client, target: &str) -> AiSiteUnlockIte
                 }
             }
             Err(_) => AiSiteUnlockItem {
-                name: "GitHub Copilot".to_string(),
+                name: "Copilot (微软)".to_string(),
+                ok: false,
+                status: "连接失败".to_string(),
+                region: None,
+            },
+        }
+    } else if lower.contains("perplexity") {
+        match client.get("https://www.perplexity.ai").send().await {
+            Ok(resp) => {
+                let status = resp.status().as_u16();
+                let ok = status < 400;
+                let region = resp.headers().get("cf-ipcountry").and_then(|h| h.to_str().ok()).map(String::from);
+                AiSiteUnlockItem {
+                    name: "Perplexity AI".to_string(),
+                    ok,
+                    status: if ok { "成功".to_string() } else { format!("HTTP {status}") },
+                    region,
+                }
+            }
+            Err(_) => AiSiteUnlockItem {
+                name: "Perplexity AI".to_string(),
+                ok: false,
+                status: "连接失败".to_string(),
+                region: None,
+            },
+        }
+    } else if lower.contains("deepseek") {
+        match client.get("https://chat.deepseek.com").send().await {
+            Ok(resp) => {
+                let status = resp.status().as_u16();
+                let ok = status < 400;
+                let region = resp.headers().get("cf-ipcountry").and_then(|h| h.to_str().ok()).map(String::from);
+                AiSiteUnlockItem {
+                    name: "DeepSeek (深度求索)".to_string(),
+                    ok,
+                    status: if ok { "成功".to_string() } else { format!("HTTP {status}") },
+                    region,
+                }
+            }
+            Err(_) => AiSiteUnlockItem {
+                name: "DeepSeek (深度求索)".to_string(),
+                ok: false,
+                status: "连接失败".to_string(),
+                region: None,
+            },
+        }
+    } else if lower.contains("midjourney") {
+        match client.get("https://www.midjourney.com").send().await {
+            Ok(resp) => {
+                let status = resp.status().as_u16();
+                let ok = status < 400;
+                let region = resp.headers().get("cf-ipcountry").and_then(|h| h.to_str().ok()).map(String::from);
+                AiSiteUnlockItem {
+                    name: "Midjourney".to_string(),
+                    ok,
+                    status: if ok { "成功".to_string() } else { format!("HTTP {status}") },
+                    region,
+                }
+            }
+            Err(_) => AiSiteUnlockItem {
+                name: "Midjourney".to_string(),
+                ok: false,
+                status: "连接失败".to_string(),
+                region: None,
+            },
+        }
+    } else if lower.contains("poe") {
+        match client.get("https://poe.com").send().await {
+            Ok(resp) => {
+                let status = resp.status().as_u16();
+                let ok = status < 400;
+                let region = resp.headers().get("cf-ipcountry").and_then(|h| h.to_str().ok()).map(String::from);
+                AiSiteUnlockItem {
+                    name: "Poe (Quora)".to_string(),
+                    ok,
+                    status: if ok { "成功".to_string() } else { format!("HTTP {status}") },
+                    region,
+                }
+            }
+            Err(_) => AiSiteUnlockItem {
+                name: "Poe (Quora)".to_string(),
                 ok: false,
                 status: "连接失败".to_string(),
                 region: None,
@@ -199,12 +318,12 @@ pub async fn check_node_ai_unlock(node_name: String, targets: Option<Vec<String>
         ("全部不通过".to_string(), false)
     };
 
-    let gpt_item = items.iter().find(|i| i.name == "ChatGPT");
+    let gpt_item = items.iter().find(|i| i.name.contains("ChatGPT"));
     let gpt_ok = gpt_item.map_or(false, |i| i.ok);
     let gpt_status = gpt_item.map_or_else(|| "Not tested".to_string(), |i| i.status.clone());
     let gpt_region = gpt_item.and_then(|i| i.region.clone());
 
-    let gemini_item = items.iter().find(|i| i.name == "Gemini");
+    let gemini_item = items.iter().find(|i| i.name.contains("Gemini"));
     let gemini_ok = gemini_item.map_or(false, |i| i.ok);
     let gemini_status = gemini_item.map_or_else(|| "Not tested".to_string(), |i| i.status.clone());
     let gemini_region = gemini_item.and_then(|i| i.region.clone());
