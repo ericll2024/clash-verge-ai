@@ -383,7 +383,7 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
             borderRadius: 1.5,
           }}
         >
-          测网络评分
+          测 IPPure
         </Button>
       </Stack>
 
@@ -415,7 +415,7 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
             <Typography variant="h6" sx={{ fontWeight: 600, fontSize: '18px' }}>
               {modalMode === 'ai'
                 ? 'AI 专用节点测试 (GPT & Gemini)'
-                : 'IPPure 网络节点评分检测'}
+                : 'IPPure 风险检测'}
             </Typography>
           </Box>
           <IconButton
@@ -431,13 +431,12 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
           {modalMode === 'ai' ? (
             <Alert severity="info" sx={{ mb: 2, fontSize: '13px' }}>
               依次测试节点是否解锁 <b>ChatGPT Web</b> 与 <b>Google Gemini</b>。
-              <b>只有两项均通过的节点，才会一起测试 IPPure 网络评分</b>，
+              <b>只有两项均通过的节点，才会一起测试 IPPure 风险评级</b>，
               并自动加入【AI分组】，规则会自动将 AI 流量路由至该组。
             </Alert>
           ) : (
             <Alert severity="info" sx={{ mb: 2, fontSize: '13px' }}>
-              通过 <b>IPPure</b> 检测 <b>AI分组下节点</b> 的网络评分、出口 IP
-              与原生住宅/机房属性。
+              通过 <b>IPPure</b> 检测 <b>AI分组下节点</b> 的风险系数与出口 IP。
             </Alert>
           )}
 
@@ -546,27 +545,21 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                                 }}
                               >
                                 <span
-                                  style={{ color: '#2e7d32', fontWeight: 600 }}
+                                  style={{
+                                    color: rating.color,
+                                    fontWeight: 600,
+                                  }}
                                 >
-                                  网络评分:{' '}
-                                  {item.ippureResult.pureScore ??
-                                    100 - (item.ippureResult.fraudScore ?? 0)}
-                                  分
+                                  {rating.text}
                                 </span>
                                 <span>
                                   出口 IP: {item.ippureResult.ip || '-'}
                                 </span>
-                                <span
-                                  style={{
-                                    color: item.ippureResult.isResidential
-                                      ? '#4caf50'
-                                      : '#ff9800',
-                                  }}
-                                >
-                                  {item.ippureResult.isResidential
-                                    ? '原生住宅 IP'
-                                    : '机房数据中心'}
-                                </span>
+                                {item.ippureResult.isResidential && (
+                                  <span style={{ color: '#4caf50' }}>
+                                    原生住宅 IP
+                                  </span>
+                                )}
                               </Box>
                             ) : null}
                           </Box>
@@ -580,24 +573,20 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                             fontSize: '11px',
                           }}
                         >
-                          <span>IP: {item.ippureResult.ip}</span>
-                          <span>
-                            网络评分:{' '}
-                            <b>
-                              {item.ippureResult.pureScore ??
-                                100 - (item.ippureResult.fraudScore ?? 0)}
-                              分
-                            </b>
+                          <span
+                            style={{
+                              color: rating.color,
+                              fontWeight: 600,
+                            }}
+                          >
+                            {rating.text}
                           </span>
-                          <span>
-                            欺诈风险:{' '}
-                            <b>{item.ippureResult.fraudScore ?? '-'}</b>
-                          </span>
-                          <span>
-                            {item.ippureResult.isResidential
-                              ? '原生住宅'
-                              : '数据中心'}
-                          </span>
+                          <span>出口 IP: {item.ippureResult.ip}</span>
+                          {item.ippureResult.isResidential && (
+                            <span style={{ color: '#4caf50' }}>
+                              原生住宅 IP
+                            </span>
+                          )}
                         </Box>
                       ) : null
                     }
@@ -613,7 +602,7 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                       label={
                         item.aiResult?.qualified
                           ? item.ippureResult
-                            ? `合格 · ${item.ippureResult.pureScore ?? 100 - (item.ippureResult.fraudScore ?? 0)}分`
+                            ? `合格 · ${rating.text}`
                             : '合格'
                           : '不合格'
                       }
@@ -625,7 +614,7 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                   {item.status === 'done' && modalMode === 'ippure' && (
                     <Chip
                       size="small"
-                      label={`网络评分 ${rating.score}分`}
+                      label={rating.text}
                       sx={{
                         height: 22,
                         fontSize: '11px',

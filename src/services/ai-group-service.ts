@@ -173,51 +173,67 @@ class AiGroupService {
   }
 
   /**
-   * 计算纯净度评级与对应颜色
+   * 计算 IPPure 风险评级与对应显示（与 ippure.com 网站一致）
+   * 0-25%: 安全
+   * 26-50%: 轻度风险
+   * 51-70%: 中度风险 (例如: 63% 中度风险)
+   * 71-100%: 高度风险
    */
   public getRating(fraudScore?: number): {
+    fraudScore: number
     score: number
     label: string
+    text: string
     color: string
     bgColor: string
   } {
     if (fraudScore === undefined || fraudScore === null) {
       return {
+        fraudScore: -1,
         score: -1,
         label: '未知',
+        text: '未知',
         color: '#9e9e9e',
         bgColor: 'rgba(158, 158, 158, 0.12)',
       }
     }
 
     const pureScore = Math.max(0, 100 - fraudScore)
-    if (fraudScore <= 15) {
+    if (fraudScore <= 25) {
       return {
+        fraudScore,
         score: pureScore,
-        label: '极佳 (低风险)',
+        label: '安全',
+        text: `${fraudScore}% 安全`,
         color: '#2e7d32',
         bgColor: 'rgba(46, 125, 50, 0.12)',
       }
     }
-    if (fraudScore <= 40) {
+    if (fraudScore <= 50) {
       return {
+        fraudScore,
         score: pureScore,
-        label: '良好 (中低风险)',
+        label: '轻度风险',
+        text: `${fraudScore}% 轻度风险`,
         color: '#0288d1',
         bgColor: 'rgba(2, 136, 209, 0.12)',
       }
     }
     if (fraudScore <= 70) {
       return {
+        fraudScore,
         score: pureScore,
-        label: '一般 (中等风险)',
+        label: '中度风险',
+        text: `${fraudScore}% 中度风险`,
         color: '#ed6c02',
         bgColor: 'rgba(237, 108, 2, 0.12)',
       }
     }
     return {
+      fraudScore,
       score: pureScore,
-      label: '高风险',
+      label: '高度风险',
+      text: `${fraudScore}% 高度风险`,
       color: '#d32f2f',
       bgColor: 'rgba(211, 47, 47, 0.12)',
     }

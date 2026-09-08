@@ -66,17 +66,15 @@ export const AIGroupBadge = ({ nodeName, groupName }: BadgeProps) => {
             variant="caption"
             sx={{ fontWeight: 'bold', display: 'block' }}
           >
-            IPPure 网络节点评分检测
+            IPPure 风险检测
           </Typography>
           <Typography variant="caption" color="text.secondary">
-            尚未测试，点击徽章即可测试该节点的网络评分与 IP 纯净度
+            尚未测试，点击徽章即可测试该节点的 IPPure 风险评级与出口 IP
           </Typography>
         </Box>
       )
     }
 
-    const fraud = info.fraudScore ?? 0
-    const pure = info.pureScore ?? Math.max(0, 100 - fraud)
     const isRes = info.isResidential
     const org = info.asOrganization ?? '-'
     const country = info.country ?? info.countryCode ?? '-'
@@ -99,10 +97,7 @@ export const AIGroupBadge = ({ nodeName, groupName }: BadgeProps) => {
               variant="subtitle2"
               sx={{ fontWeight: 600, color: rating.color }}
             >
-              网络评分: {pure} 分
-            </Typography>
-            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-              (欺诈风险分: {fraud})
+              IPPure: {rating.text}
             </Typography>
           </Box>
           <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -141,21 +136,19 @@ export const AIGroupBadge = ({ nodeName, groupName }: BadgeProps) => {
               {org}
             </Typography>
           </Box>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-            <Typography variant="caption" color="text.secondary">
-              IP 类型:
-            </Typography>
-            <Typography
-              variant="caption"
-              sx={{ fontWeight: 500, color: isRes ? '#4caf50' : '#ff9800' }}
-            >
-              {isRes === true
-                ? '原生住宅 IP (Residential)'
-                : isRes === false
-                  ? '机房数据中心 IP (Datacenter)'
-                  : '未知'}
-            </Typography>
-          </Box>
+          {isRes === true && (
+            <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+              <Typography variant="caption" color="text.secondary">
+                IP 类型:
+              </Typography>
+              <Typography
+                variant="caption"
+                sx={{ fontWeight: 500, color: '#4caf50' }}
+              >
+                原生住宅 IP (Residential)
+              </Typography>
+            </Box>
+          )}
           {info.checkTime ? (
             <Box
               sx={{
@@ -223,10 +216,10 @@ export const AIGroupBadge = ({ nodeName, groupName }: BadgeProps) => {
           sx={{ fontSize: '11px', fontWeight: 600, color: 'inherit' }}
         >
           {loading
-            ? '测分中'
-            : info?.fraudScore !== undefined || info?.pureScore !== undefined
-              ? `网络评分 ${info?.pureScore ?? rating.score}分`
-              : '测网络评分'}
+            ? '检测中'
+            : info?.fraudScore !== undefined
+              ? rating.text
+              : '测 IPPure'}
         </Typography>
       </Box>
     </Tooltip>
@@ -234,7 +227,7 @@ export const AIGroupBadge = ({ nodeName, groupName }: BadgeProps) => {
 }
 
 /**
- * 节点下方详细信息组件（显示网络节点评分、出口IP、住宅/机房属性）
+ * 节点下方详细信息组件（显示与 ippure.com 一致的风险逻辑，如 63% 中度风险）
  */
 export const AIGroupNodeSubInfo = ({
   nodeName,
@@ -277,14 +270,13 @@ export const AIGroupNodeSubInfo = ({
         }}
       >
         <SecurityRounded sx={{ fontSize: 12, opacity: 0.5 }} />
-        <span>网络评分: 尚未测试</span>
+        <span>IPPure: 尚未检测</span>
       </Box>
     )
   }
 
   const rating = aiGroupService.getRating(info.fraudScore)
   const isRes = info.isResidential
-  const pure = info.pureScore ?? Math.max(0, 100 - (info.fraudScore ?? 0))
 
   if (mini) {
     return (
@@ -313,17 +305,17 @@ export const AIGroupNodeSubInfo = ({
             fontSize: '10.5px',
           }}
         >
-          评分: {pure}分
+          {rating.text}
         </Box>
-        {isRes !== undefined && (
+        {isRes === true && (
           <span
             style={{
               fontSize: '10px',
               fontWeight: 500,
-              color: isRes ? '#4caf50' : '#ff9800',
+              color: '#4caf50',
             }}
           >
-            {isRes ? '住宅' : '机房'}
+            原生住宅
           </span>
         )}
       </Box>
@@ -357,7 +349,7 @@ export const AIGroupNodeSubInfo = ({
         }}
       >
         <SecurityRounded sx={{ fontSize: 13 }} />
-        网络评分: {pure}分 · {rating.label}
+        {rating.text}
       </Box>
 
       {info.ip && (
@@ -373,16 +365,16 @@ export const AIGroupNodeSubInfo = ({
         </Typography>
       )}
 
-      {isRes !== undefined && (
+      {isRes === true && (
         <Typography
           variant="caption"
           sx={{
             fontSize: '11px',
             fontWeight: 500,
-            color: isRes ? '#4caf50' : '#ff9800',
+            color: '#4caf50',
           }}
         >
-          {isRes ? '原生住宅 IP' : '机房数据中心'}
+          原生住宅 IP
         </Typography>
       )}
     </Box>
