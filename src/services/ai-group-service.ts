@@ -61,6 +61,7 @@ class AiGroupService {
   }
 
   private loadFromStorage() {
+    if (typeof localStorage === 'undefined') return
     try {
       const savedIpPure = localStorage.getItem(STORAGE_KEY_IPPURE)
       if (savedIpPure) {
@@ -78,6 +79,7 @@ class AiGroupService {
   }
 
   private saveToStorage() {
+    if (typeof localStorage === 'undefined') return
     try {
       const obj: Record<string, IpPureInfo> = {}
       this.ippureCache.forEach((v, k) => {
@@ -110,6 +112,7 @@ class AiGroupService {
 
   public async syncFromBackend(): Promise<AiGroupConfig | null> {
     try {
+      if (typeof window === 'undefined') return null
       const state = await invoke<AiGroupConfig>('get_ai_group_state')
       if (state) {
         if (Array.isArray(state.nodes) && state.nodes.length > 0) {

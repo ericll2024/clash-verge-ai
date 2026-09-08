@@ -4,6 +4,7 @@ import { useRuntimeConfig } from '@/hooks/use-clash'
 import { useGroupsDelays } from '@/hooks/use-group-delays'
 import { useVerge } from '@/hooks/use-verge'
 import { useAppRefreshers, useProxiesData } from '@/providers/app-data-context'
+import { aiGroupService } from '@/services/ai-group-service'
 import delayManager, { type DelaySnapshot } from '@/services/delay'
 import { sortRulesService } from '@/services/sort-rules-service'
 import {
@@ -226,10 +227,18 @@ export const useRenderList = (
   const [sortVersion, setSortVersion] = useState(0)
 
   useEffect(() => {
-    return sortRulesService.subscribe(() => {
+    const unsub1 = sortRulesService.subscribe(() => {
       groupCacheRef.current.clear()
       setSortVersion((v) => v + 1)
     })
+    const unsub2 = aiGroupService.subscribe(() => {
+      groupCacheRef.current.clear()
+      setSortVersion((v) => v + 1)
+    })
+    return () => {
+      unsub1()
+      unsub2()
+    }
   }, [])
 
   const renderList = useMemo<IRenderItem[]>(() => {
@@ -246,7 +255,7 @@ export const useRenderList = (
         chainOccurrences,
         selected?.name ?? CHAIN_DELAY_GROUP,
         '',
-        0,
+        3,
         latencyTimeout,
       )
       if (col > 1) {
@@ -305,11 +314,15 @@ export const useRenderList = (
       ]
 
       if (headState.open || !useRule) {
+        const effectiveSortType =
+          headState.sortType === 1 || headState.sortType === 2
+            ? headState.sortType
+            : 3
         const occurrences = filterSort(
           resolveOccurrences(proxyView, group),
           group.name,
           headState.filterText,
-          headState.sortType,
+          effectiveSortType,
           latencyTimeout,
           {
             matchCase: headState.filterMatchCase,

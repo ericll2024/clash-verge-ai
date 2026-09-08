@@ -1,9 +1,10 @@
 import { afterEach, expect, test, vi } from 'vitest'
 
 import delayManager from '@/services/delay'
+import { sortRulesService } from '@/services/sort-rules-service'
 import { compareByDelay } from '@/utils/delay'
 
-import { filterSort } from './use-filter-sort'
+import { cascadeSortProxies, filterSort } from './use-filter-sort'
 import type { ResolvedMemberOccurrence } from './use-render-list'
 
 const node = (memberIndex: number, delay: number, name = `${memberIndex}`) =>
@@ -88,4 +89,44 @@ test('reads each occurrence once and observes cache updates and expiry on the ne
   expect(filterSort(list, 'expiry', '', 0)).toBe(list)
   filterSort(list, 'expiry', '', 2)
   expect(get).not.toHaveBeenCalled()
+})
+
+test('cascadeSortProxies sorts according to priority rules and handles drag reordering', () => {
+  const nA = node(0, 100, 'Alpha')
+  const nB = node(1, 50, 'Beta')
+  const nC = node(2, 20, 'Gamma')
+  const list = [nA, nB, nC]
+
+  // Rule: delay -> name
+  // Gamma (20) < Beta (50) < Alpha (100)
+  expect(cascadeSortProxies(list, 'group', ['delay', 'name'])).toEqual([
+    nC,
+    nB,
+    nA,
+  ])
+
+  // If Alpha is favorited, favorite rule puts Alpha first even if delay is higher
+  sortRulesService.toggleFavoriteNode('Alpha')
+  expect(cascadeSortProxies(list, 'group', ['favorite', 'delay'])).toEqual([
+    nA,
+    nC,
+    nB,
+  ])
+
+  // If order dragged to put 'name' before 'favorite': Alpha < Beta < Gamma
+  expect(cascadeSortProxies(list, 'group', ['name', 'favorite'])).toEqual([
+    nA,
+    nB,
+    nC,
+  ])
+
+  // If order dragged to put 'default' first: original index [nA, nB, nC]
+  expect(cascadeSortProxies(list, 'group', ['default', 'delay'])).toEqual([
+    nA,
+    nB,
+    nC,
+  ])
+
+  // Clean up favorite
+  sortRulesService.toggleFavoriteNode('Alpha')
 })

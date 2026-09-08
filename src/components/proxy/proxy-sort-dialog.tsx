@@ -48,6 +48,7 @@ export const ProxySortDialog = ({
     sortRulesService.getSortRules(),
   )
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null)
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null)
 
   useEffect(() => {
     return sortRulesService.subscribe(() => {
@@ -73,9 +74,12 @@ export const ProxySortDialog = ({
     e.dataTransfer.setData('text/plain', `${index}`)
   }
 
-  const handleDragOver = (e: React.DragEvent) => {
+  const handleDragOver = (e: React.DragEvent, index: number) => {
     e.preventDefault()
     e.dataTransfer.dropEffect = 'move'
+    if (dragOverIndex !== index) {
+      setDragOverIndex(index)
+    }
   }
 
   const handleDrop = (e: React.DragEvent, targetIndex: number) => {
@@ -84,10 +88,12 @@ export const ProxySortDialog = ({
       sortRulesService.moveRule(draggedIndex, targetIndex)
     }
     setDraggedIndex(null)
+    setDragOverIndex(null)
   }
 
   const handleDragEnd = () => {
     setDraggedIndex(null)
+    setDragOverIndex(null)
   }
 
   const handleReset = () => {
@@ -153,13 +159,14 @@ export const ProxySortDialog = ({
           if (!item) return null
           const isTop = index === 0
           const isDragging = draggedIndex === index
+          const isOver = dragOverIndex === index && draggedIndex !== index
 
           return (
             <Box
               key={ruleId}
               draggable
               onDragStart={(e) => handleDragStart(e, index)}
-              onDragOver={handleDragOver}
+              onDragOver={(e) => handleDragOver(e, index)}
               onDrop={(e) => handleDrop(e, index)}
               onDragEnd={handleDragEnd}
               sx={{
@@ -169,20 +176,25 @@ export const ProxySortDialog = ({
                 p: 1.25,
                 borderRadius: 2,
                 bgcolor: (t) =>
-                  t.palette.mode === 'dark'
-                    ? 'rgba(255, 255, 255, 0.04)'
-                    : 'rgba(0, 0, 0, 0.02)',
+                  isOver
+                    ? alpha(t.palette.primary.main, 0.08)
+                    : t.palette.mode === 'dark'
+                      ? 'rgba(255, 255, 255, 0.04)'
+                      : 'rgba(0, 0, 0, 0.02)',
                 border: '1px solid',
                 borderColor: (t) =>
-                  isDragging
+                  isDragging || isOver
                     ? t.palette.primary.main
                     : t.palette.mode === 'dark'
                       ? 'rgba(255, 255, 255, 0.08)'
                       : 'rgba(0, 0, 0, 0.06)',
-                opacity: isDragging ? 0.6 : 1,
+                boxShadow: isOver
+                  ? (t) => `0 0 0 2px ${alpha(t.palette.primary.main, 0.3)}`
+                  : 'none',
+                opacity: isDragging ? 0.5 : 1,
                 cursor: 'grab',
                 userSelect: 'none',
-                transition: 'all 0.2s ease',
+                transition: 'all 0.15s ease',
                 '&:hover': {
                   bgcolor: (t) =>
                     t.palette.mode === 'dark'
@@ -266,6 +278,7 @@ export const ProxySortDialog = ({
                 <IconButton
                   size="small"
                   disabled={index === 0}
+                  onMouseDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation()
                     handleMoveUp(index)
@@ -282,6 +295,7 @@ export const ProxySortDialog = ({
                 <IconButton
                   size="small"
                   disabled={index === rules.length - 1}
+                  onMouseDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation()
                     handleMoveDown(index)
