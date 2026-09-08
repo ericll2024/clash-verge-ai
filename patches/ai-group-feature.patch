@@ -1168,10 +1168,10 @@ index 0c902d70..39bbb45c 100755
  edition = "2024"
 diff --git a/src-tauri/src/cmd/ai_group.rs b/src-tauri/src/cmd/ai_group.rs
 new file mode 100644
-index 00000000..238303aa
+index 00000000..9b963a15
 --- /dev/null
 +++ b/src-tauri/src/cmd/ai_group.rs
-@@ -0,0 +1,586 @@
+@@ -0,0 +1,597 @@
 +use anyhow::Result;
 +use clash_verge_logging::{Type, logging};
 +use reqwest::{Client, Proxy};
@@ -1496,16 +1496,27 @@ index 00000000..238303aa
 +        match client.get("https://daily-cloudcode-pa.googleapis.com").send().await {
 +            Ok(resp) => {
 +                let status = resp.status().as_u16();
-+                let ok = status < 500;
-+                AiSiteUnlockItem {
-+                    name: "Antigravity (Google)".to_string(),
-+                    ok,
-+                    status: if ok {
-+                        "成功".to_string()
-+                    } else {
-+                        format!("HTTP {status}")
-+                    },
-+                    region: None,
++                if status == 403 || status == 451 {
++                    AiSiteUnlockItem {
++                        name: "Antigravity (Google)".to_string(),
++                        ok: false,
++                        status: "地区受限 (403)".to_string(),
++                        region: None,
++                    }
++                } else if status < 500 {
++                    AiSiteUnlockItem {
++                        name: "Antigravity (Google)".to_string(),
++                        ok: true,
++                        status: "成功".to_string(),
++                        region: None,
++                    }
++                } else {
++                    AiSiteUnlockItem {
++                        name: "Antigravity (Google)".to_string(),
++                        ok: false,
++                        status: format!("HTTP {status}"),
++                        region: None,
++                    }
 +                }
 +            }
 +            Err(_) => AiSiteUnlockItem {
@@ -1792,10 +1803,10 @@ index 1d57d624..85bdc95e 100644
  
 diff --git a/src-tauri/src/feat/ai_group.rs b/src-tauri/src/feat/ai_group.rs
 new file mode 100644
-index 00000000..e960af20
+index 00000000..814f892d
 --- /dev/null
 +++ b/src-tauri/src/feat/ai_group.rs
-@@ -0,0 +1,288 @@
+@@ -0,0 +1,293 @@
 +use anyhow::Result;
 +use clash_verge_logging::{Type, logging};
 +use serde::{Deserialize, Serialize};
@@ -1974,8 +1985,13 @@ index 00000000..e960af20
 +        format!("DOMAIN-SUFFIX,makersuite.google.com,{AI_GROUP_NAME}"),
 +        format!("DOMAIN-SUFFIX,daily-cloudcode-pa.googleapis.com,{AI_GROUP_NAME}"),
 +        format!("DOMAIN-SUFFIX,cloudcode-pa.googleapis.com,{AI_GROUP_NAME}"),
++        format!("DOMAIN-KEYWORD,cloudcode-pa,{AI_GROUP_NAME}"),
 +        format!("DOMAIN-SUFFIX,aistudio.google.com,{AI_GROUP_NAME}"),
 +        format!("DOMAIN-SUFFIX,alkalimakersuite-pa.googleapis.com,{AI_GROUP_NAME}"),
++        format!("DOMAIN-KEYWORD,alkalimakersuite,{AI_GROUP_NAME}"),
++        format!("DOMAIN-SUFFIX,cloudaicompanion.googleapis.com,{AI_GROUP_NAME}"),
++        format!("DOMAIN-SUFFIX,aiplatform.googleapis.com,{AI_GROUP_NAME}"),
++        format!("DOMAIN-SUFFIX,firebaseml.googleapis.com,{AI_GROUP_NAME}"),
 +        format!("DOMAIN,ai.google.dev,{AI_GROUP_NAME}"),
 +        format!("DOMAIN-SUFFIX,telegram.org,{AI_GROUP_NAME}"),
 +        format!("DOMAIN-SUFFIX,t.me,{AI_GROUP_NAME}"),
@@ -2498,10 +2514,10 @@ index 00000000..454fd7db
 +}
 diff --git a/src/components/proxy/ai-group/ai-group-toolbar.tsx b/src/components/proxy/ai-group/ai-group-toolbar.tsx
 new file mode 100644
-index 00000000..86fdffa6
+index 00000000..64990eac
 --- /dev/null
 +++ b/src/components/proxy/ai-group/ai-group-toolbar.tsx
-@@ -0,0 +1,927 @@
+@@ -0,0 +1,950 @@
 +import {
 +  AutoAwesomeRounded,
 +  CloseRounded,
@@ -2554,7 +2570,7 @@ index 00000000..86fdffa6
 +import { AiSitesDialog } from './ai-sites-dialog'
 +
 +interface Props {
-+  group: ProxyGroupView
++  group?: ProxyGroupView
 +  allMembers?: ResolvedProxyMember[]
 +  onRefresh?: () => void
 +}
@@ -2691,6 +2707,10 @@ index 00000000..86fdffa6
 +    )
 +  }, [selectedSites, allAvailableSites])
 +
++  const aiGroup = useMemo(() => {
++    return group ?? proxyView?.groups?.find((g) => g.name === 'AI分组')
++  }, [group, proxyView?.groups])
++
 +  // 获取可测试的真实代理节点列表
 +  const getCandidateNodes = useCallback(() => {
 +    const groupNames = new Set(proxyView?.groups?.map((g) => g.name) || [])
@@ -2699,18 +2719,18 @@ index 00000000..86fdffa6
 +
 +    // 1. 优先从 proxyView.records 中取真实节点名称 (检查 record.type 和 record.name)
 +    if (proxyView?.records) {
-+      const names = Object.values(proxyView.records)
++      const records = Object.values(proxyView.records)
++      const realNodeNames = records
 +        .filter((n) => isRealProxyNode(n.name, n.type, groupNames))
 +        .map((n) => n.name)
-+      const unique = Array.from(new Set(names))
++      const unique = Array.from(new Set(realNodeNames))
 +      if (unique.length > 0) return unique
 +    }
-+    // 2. 如果 allMembers 存在
++    // 2. 次选从 allMembers 中取
 +    if (allMembers && allMembers.length > 0) {
-+      const names = allMembers
-+        .map((m) => m.ref.name)
-+        .filter((n) => isRealProxyNode(n, undefined, groupNames))
-+      const unique = Array.from(new Set(names))
++      const unique = Array.from(
++        new Set(allMembers.map((m) => m.ref.name)),
++      ).filter((n) => isRealProxyNode(n, undefined, groupNames))
 +      if (unique.length > 0) return unique
 +    }
 +    // 3. 否则从所有分组收集真实节点名称
@@ -2723,10 +2743,10 @@ index 00000000..86fdffa6
 +      if (unique.length > 0) return unique
 +    }
 +    // 4. 兜底当前组的成员
-+    return group.members
++    return (aiGroup?.members || [])
 +      .map((m) => m.name)
 +      .filter((n) => isRealProxyNode(n, undefined, groupNames))
-+  }, [allMembers, group.members, proxyView?.groups, proxyView?.records])
++  }, [allMembers, aiGroup?.members, proxyView?.groups, proxyView?.records])
 +
 +  // 打开 AI 测试弹窗
 +  const handleOpenAiTest = () => {
@@ -2752,7 +2772,7 @@ index 00000000..86fdffa6
 +    groupNames.add('AI分组')
 +    groupNames.add('GLOBAL')
 +
-+    const aiMembers = group.members
++    const aiMembers = (aiGroup?.members || [])
 +      .map((m) => m.name)
 +      .filter((n) => isRealProxyNode(n, undefined, groupNames))
 +
@@ -2928,6 +2948,25 @@ index 00000000..86fdffa6
 +          }}
 +        >
 +          AI 节点测试
++        </Button>
++
++        <Button
++          size="small"
++          variant="outlined"
++          color="primary"
++          onClick={() => setOpenSitesDialog(true)}
++          startIcon={<LanguageRounded fontSize="small" />}
++          sx={{
++            fontSize: '12px',
++            textTransform: 'none',
++            px: 1.25,
++            py: 0.25,
++            height: '28px',
++            fontWeight: 500,
++            borderRadius: 1.5,
++          }}
++        >
++          AI 网站配置
 +        </Button>
 +
 +        <Button
@@ -4176,8 +4215,21 @@ index 55eca4cb..7235c08e 100644
        <IconButton
          size="small"
          color="inherit"
+diff --git a/src/components/proxy/proxy-groups.tsx b/src/components/proxy/proxy-groups.tsx
+index b2e36b2c..b8fed679 100644
+--- a/src/components/proxy/proxy-groups.tsx
++++ b/src/components/proxy/proxy-groups.tsx
+@@ -580,7 +580,7 @@ function NormalProxyGroups(props: { mode: string }) {
+         isGroupItem={(item) => item.type === 0}
+         getItemKey={(item) => item.key}
+         estimateGroupItemHeight={76}
+-        estimateItemHeight={64}
++        estimateItemHeight={84}
+         renderGroupItem={renderGroupItem}
+         renderItem={renderProxyItem}
+       />
 diff --git a/src/components/proxy/proxy-head.tsx b/src/components/proxy/proxy-head.tsx
-index 63e0fe5c..483f9606 100644
+index 63e0fe5c..005af3eb 100644
 --- a/src/components/proxy/proxy-head.tsx
 +++ b/src/components/proxy/proxy-head.tsx
 @@ -1,5 +1,4 @@
@@ -4219,7 +4271,7 @@ index 63e0fe5c..483f9606 100644
  
    useEffect(() => {
      // fix the focus conflict
-@@ -104,22 +102,18 @@ export const ProxyHead = ({
+@@ -104,22 +102,20 @@ export const ProxyHead = ({
        <IconButton
          size="small"
          color="inherit"
@@ -4243,6 +4295,8 @@ index 63e0fe5c..483f9606 100644
        </IconButton>
  
 +      <ProxySortDialog
++        key={groupName}
++        groupName={groupName}
 +        open={Boolean(sortAnchorEl)}
 +        anchorEl={sortAnchorEl}
 +        onClose={() => setSortAnchorEl(null)}
@@ -4252,7 +4306,7 @@ index 63e0fe5c..483f9606 100644
          size="small"
          color="inherit"
 diff --git a/src/components/proxy/proxy-item-mini.tsx b/src/components/proxy/proxy-item-mini.tsx
-index 5bc9026b..c977dd0e 100644
+index 5bc9026b..9a9b38cf 100644
 --- a/src/components/proxy/proxy-item-mini.tsx
 +++ b/src/components/proxy/proxy-item-mini.tsx
 @@ -11,6 +11,8 @@ import {
@@ -4269,9 +4323,9 @@ index 5bc9026b..c977dd0e 100644
        sx={[
          {
 -          height: 56,
-+          minHeight: 56,
-+          height: group.name === 'AI分组' ? 'auto' : 56,
-+          py: group.name === 'AI分组' ? 0.75 : 0,
++          minHeight: 76,
++          height: group.name === 'AI分组' ? 'auto' : 76,
++          py: 0.75,
            borderRadius: 1.5,
            pl: 1.5,
            pr: 1,
@@ -4406,31 +4460,24 @@ index 7b279c3a..d1ed20ec 100644
              <Widget>
                <BaseLoading />
 diff --git a/src/components/proxy/proxy-render.tsx b/src/components/proxy/proxy-render.tsx
-index 3f4b08b2..826dddfa 100644
+index 3f4b08b2..946c0fa9 100644
 --- a/src/components/proxy/proxy-render.tsx
 +++ b/src/components/proxy/proxy-render.tsx
-@@ -21,6 +21,7 @@ import { useVerge } from '@/hooks/use-verge'
- import { useThemeMode } from '@/services/states'
- import type { ResolvedProxyMember } from '@/types/proxy-view'
- 
-+import { AIGroupToolbar } from './ai-group'
- import { ProxyGroupTools } from './proxy-group-tools'
- import { ProxyHead } from './proxy-head'
- import { ProxyItem } from './proxy-item'
-@@ -180,6 +181,7 @@ export const ProxyRender = memo(function ProxyRender(props: RenderProps) {
-                   minWidth: 0,
-                 }}
-               >
-+                {group.name === 'AI分组' && <AIGroupToolbar group={group} />}
-                 <ProxyGroupTools
-                   url={group.testUrl}
-                   groupName={group.name}
+@@ -273,7 +273,7 @@ export const ProxyRender = memo(function ProxyRender(props: RenderProps) {
+     return (
+       <Box
+         sx={{
+-          height: 56,
++          height: 76,
+           display: 'grid',
+           my: 0.5,
+           gap: 1,
 diff --git a/src/components/proxy/proxy-sort-dialog.tsx b/src/components/proxy/proxy-sort-dialog.tsx
 new file mode 100644
-index 00000000..be27800c
+index 00000000..238fac06
 --- /dev/null
 +++ b/src/components/proxy/proxy-sort-dialog.tsx
-@@ -0,0 +1,410 @@
+@@ -0,0 +1,414 @@
 +import {
 +  ArrowDownwardRounded,
 +  ArrowUpwardRounded,
@@ -4463,6 +4510,7 @@ index 00000000..be27800c
 +} from '@/services/sort-rules-service'
 +
 +interface Props {
++  groupName?: string
 +  open: boolean
 +  anchorEl?: HTMLElement | null
 +  onClose: () => void
@@ -4470,6 +4518,7 @@ index 00000000..be27800c
 +}
 +
 +export const ProxySortDialog = ({
++  groupName,
 +  open,
 +  anchorEl,
 +  onClose,
@@ -4477,26 +4526,26 @@ index 00000000..be27800c
 +}: Props) => {
 +  const theme = useTheme()
 +  const [rules, setRules] = useState<SortRuleId[]>(() =>
-+    sortRulesService.getSortRules(),
++    sortRulesService.getSortRules(groupName),
 +  )
 +  const [draggedIndex, setDraggedIndex] = useState<number | null>(null)
 +  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null)
 +
 +  useEffect(() => {
 +    return sortRulesService.subscribe(() => {
-+      setRules(sortRulesService.getSortRules())
++      setRules(sortRulesService.getSortRules(groupName))
 +    })
-+  }, [])
++  }, [groupName])
 +
 +  const handleMoveUp = (index: number) => {
 +    if (index > 0) {
-+      sortRulesService.moveRule(index, index - 1)
++      sortRulesService.moveRule(groupName, index, index - 1)
 +    }
 +  }
 +
 +  const handleMoveDown = (index: number) => {
 +    if (index < rules.length - 1) {
-+      sortRulesService.moveRule(index, index + 1)
++      sortRulesService.moveRule(groupName, index, index + 1)
 +    }
 +  }
 +
@@ -4517,7 +4566,7 @@ index 00000000..be27800c
 +  const handleDrop = (e: React.DragEvent, targetIndex: number) => {
 +    e.preventDefault()
 +    if (draggedIndex !== null && draggedIndex !== targetIndex) {
-+      sortRulesService.moveRule(draggedIndex, targetIndex)
++      sortRulesService.moveRule(groupName, draggedIndex, targetIndex)
 +    }
 +    setDraggedIndex(null)
 +    setDragOverIndex(null)
@@ -4529,7 +4578,7 @@ index 00000000..be27800c
 +  }
 +
 +  const handleReset = () => {
-+    sortRulesService.resetSortRules()
++    sortRulesService.resetSortRules(groupName)
 +  }
 +
 +  const handleClose = () => {
@@ -4568,7 +4617,7 @@ index 00000000..be27800c
 +      >
 +        <Box>
 +          <Typography variant="h6" sx={{ fontWeight: 700, fontSize: '18px' }}>
-+            排列方式
++            排列方式{groupName ? ` · ${groupName}` : ''}
 +          </Typography>
 +          <Typography
 +            variant="caption"
@@ -4579,7 +4628,9 @@ index 00000000..be27800c
 +              display: 'block',
 +            }}
 +          >
-+            多级规则级联生效，可长按拖拽或点击箭头调整优先级
++            {groupName
++              ? `针对【${groupName}】独立生效，可拖拽或点击箭头调整优先级`
++              : '多级规则级联生效，可长按拖拽或点击箭头调整优先级'}
 +          </Typography>
 +        </Box>
 +        <IconButton
@@ -4907,7 +4958,7 @@ index 2f8d0d46..5c4c4a21 100644
 +  ])
 +})
 diff --git a/src/components/proxy/use-filter-sort.ts b/src/components/proxy/use-filter-sort.ts
-index fcde83f5..0bc4ccd1 100644
+index fcde83f5..f226bc92 100644
 --- a/src/components/proxy/use-filter-sort.ts
 +++ b/src/components/proxy/use-filter-sort.ts
 @@ -1,11 +1,16 @@
@@ -5041,7 +5092,7 @@ index fcde83f5..0bc4ccd1 100644
 +  return cascadeSortProxies(
 +    proxies,
 +    groupName,
-+    sortRulesService.getSortRules(),
++    sortRulesService.getSortRules(groupName),
 +    latencyTimeout,
 +  )
  }
@@ -5152,6 +5203,27 @@ index a47f44c9..d9857114 100644
    ])
  
    return {
+diff --git a/src/pages/proxies.tsx b/src/pages/proxies.tsx
+index 89093d8f..a8c393f6 100644
+--- a/src/pages/proxies.tsx
++++ b/src/pages/proxies.tsx
+@@ -5,6 +5,7 @@ import { useCallback, useEffect, useReducer, useState } from 'react'
+ import { useTranslation } from 'react-i18next'
+ 
+ import { BasePage, TooltipIcon } from '@/components/base'
++import { AIGroupToolbar } from '@/components/proxy/ai-group'
+ import { ProviderButton } from '@/components/proxy/provider-button'
+ import { ProxyGroups } from '@/components/proxy/proxy-groups'
+ import {
+@@ -156,6 +157,8 @@ const ProxyPage = () => {
+         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+           <ProviderButton />
+ 
++          <AIGroupToolbar />
++
+           <ButtonGroup size="small">
+             {MODES.map((mode) => (
+               <Button
 diff --git a/src/services/ai-group-service.ts b/src/services/ai-group-service.ts
 new file mode 100644
 index 00000000..7de50d5e
@@ -5446,10 +5518,10 @@ index 00000000..7de50d5e
 +export const aiGroupService = new AiGroupService()
 diff --git a/src/services/sort-rules-service.ts b/src/services/sort-rules-service.ts
 new file mode 100644
-index 00000000..7cd3a7f6
+index 00000000..5649121f
 --- /dev/null
 +++ b/src/services/sort-rules-service.ts
-@@ -0,0 +1,149 @@
+@@ -0,0 +1,206 @@
 +export type SortRuleId = 'ippure' | 'delay' | 'name' | 'default'
 +
 +export interface SortRuleItem {
@@ -5494,40 +5566,54 @@ index 00000000..7cd3a7f6
 +]
 +
 +const STORAGE_KEY_SORT_RULES = 'clash_verge_cascade_sort_rules'
++const STORAGE_KEY_GROUP_SORT_RULES = 'clash_verge_group_cascade_sort_rules'
 +
 +type Listener = () => void
 +
 +class SortRulesService {
-+  private sortRules: SortRuleId[] = [...DEFAULT_SORT_ORDER]
++  private defaultSortRules: SortRuleId[] = [...DEFAULT_SORT_ORDER]
++  private groupSortRules: Record<string, SortRuleId[]> = {}
 +  private listeners: Set<Listener> = new Set()
 +
 +  constructor() {
 +    this.loadFromStorage()
 +  }
 +
++  private sanitizeRules(rules: unknown): SortRuleId[] {
++    if (Array.isArray(rules) && rules.length > 0) {
++      const validSet = new Set<SortRuleId>([
++        'ippure',
++        'delay',
++        'name',
++        'default',
++      ])
++      const filtered = rules.filter((id): id is SortRuleId =>
++        validSet.has(id as SortRuleId),
++      )
++      DEFAULT_SORT_ORDER.forEach((rule) => {
++        if (!filtered.includes(rule)) {
++          filtered.push(rule)
++        }
++      })
++      return filtered
++    }
++    return [...DEFAULT_SORT_ORDER]
++  }
++
 +  private loadFromStorage() {
 +    if (typeof localStorage === 'undefined') return
 +    try {
-+      const savedRules = localStorage.getItem(STORAGE_KEY_SORT_RULES)
-+      if (savedRules) {
-+        const parsed = JSON.parse(savedRules) as string[]
-+        if (Array.isArray(parsed) && parsed.length > 0) {
-+          const validSet = new Set<SortRuleId>([
-+            'ippure',
-+            'delay',
-+            'name',
-+            'default',
-+          ])
-+          const filtered = parsed.filter((id): id is SortRuleId =>
-+            validSet.has(id as SortRuleId),
-+          )
-+          // Ensure all 4 rules are present
-+          DEFAULT_SORT_ORDER.forEach((rule) => {
-+            if (!filtered.includes(rule)) {
-+              filtered.push(rule)
-+            }
-+          })
-+          this.sortRules = filtered
++      const savedDefault = localStorage.getItem(STORAGE_KEY_SORT_RULES)
++      if (savedDefault) {
++        this.defaultSortRules = this.sanitizeRules(JSON.parse(savedDefault))
++      }
++      const savedGroups = localStorage.getItem(STORAGE_KEY_GROUP_SORT_RULES)
++      if (savedGroups) {
++        const parsed = JSON.parse(savedGroups) as Record<string, unknown>
++        if (parsed && typeof parsed === 'object') {
++          for (const [group, rules] of Object.entries(parsed)) {
++            this.groupSortRules[group] = this.sanitizeRules(rules)
++          }
 +        }
 +      }
 +    } catch (e) {
@@ -5540,7 +5626,11 @@ index 00000000..7cd3a7f6
 +    try {
 +      localStorage.setItem(
 +        STORAGE_KEY_SORT_RULES,
-+        JSON.stringify(this.sortRules),
++        JSON.stringify(this.defaultSortRules),
++      )
++      localStorage.setItem(
++        STORAGE_KEY_GROUP_SORT_RULES,
++        JSON.stringify(this.groupSortRules),
 +      )
 +    } catch (e) {
 +      console.error('[SortRulesService] 保存存储失败:', e)
@@ -5562,34 +5652,73 @@ index 00000000..7cd3a7f6
 +    })
 +  }
 +
-+  public getSortRules(): SortRuleId[] {
-+    return [...this.sortRules]
++  public getSortRules(groupName?: string): SortRuleId[] {
++    if (groupName && this.groupSortRules[groupName]) {
++      return [...this.groupSortRules[groupName]]
++    }
++    return [...this.defaultSortRules]
 +  }
 +
-+  public setSortRules(rules: SortRuleId[]) {
-+    this.sortRules = [...rules]
++  public setSortRules(
++    groupNameOrRules: string | undefined | SortRuleId[],
++    maybeRules?: SortRuleId[],
++  ) {
++    if (Array.isArray(groupNameOrRules)) {
++      this.defaultSortRules = [...groupNameOrRules]
++    } else if (typeof groupNameOrRules === 'string') {
++      if (maybeRules) {
++        this.groupSortRules[groupNameOrRules] = [...maybeRules]
++      }
++    } else if (maybeRules) {
++      this.defaultSortRules = [...maybeRules]
++    }
 +    this.saveToStorage()
 +    this.notify()
 +  }
 +
-+  public resetSortRules() {
-+    this.setSortRules(DEFAULT_SORT_ORDER)
++  public resetSortRules(groupName?: string) {
++    if (groupName) {
++      delete this.groupSortRules[groupName]
++    } else {
++      this.defaultSortRules = [...DEFAULT_SORT_ORDER]
++      this.groupSortRules = {}
++    }
++    this.saveToStorage()
++    this.notify()
 +  }
 +
-+  public moveRule(fromIndex: number, toIndex: number) {
++  public moveRule(
++    groupNameOrFromIndex: string | undefined | number,
++    fromOrToIndex: number,
++    maybeToIndex?: number,
++  ) {
++    const groupName =
++      typeof groupNameOrFromIndex === 'string'
++        ? groupNameOrFromIndex
++        : undefined
++    const fromIndex =
++      typeof groupNameOrFromIndex === 'number'
++        ? groupNameOrFromIndex
++        : fromOrToIndex
++    const toIndex =
++      typeof groupNameOrFromIndex === 'number'
++        ? fromOrToIndex
++        : (maybeToIndex ?? fromOrToIndex)
++
++    const current = this.getSortRules(groupName)
 +    if (
 +      fromIndex < 0 ||
-+      fromIndex >= this.sortRules.length ||
++      fromIndex >= current.length ||
 +      toIndex < 0 ||
-+      toIndex >= this.sortRules.length ||
++      toIndex >= current.length ||
 +      fromIndex === toIndex
 +    ) {
 +      return
 +    }
-+    const updated = [...this.sortRules]
++    const updated = [...current]
 +    const [moved] = updated.splice(fromIndex, 1)
 +    updated.splice(toIndex, 0, moved)
-+    this.setSortRules(updated)
++    this.setSortRules(groupName, updated)
 +  }
 +
 +  public applySort(): void {
