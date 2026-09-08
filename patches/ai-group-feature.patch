@@ -1,15 +1,15 @@
-patches/ai-group-feature.patch                     | 3157 ++++----------------
- src-tauri/src/cmd/ai_group.rs                      |   52 +-
- src-tauri/src/feat/ai_group.rs                     |   11 +-
+patches/ai-group-feature.patch                     | 3154 ++++----------------
+ src-tauri/src/cmd/ai_group.rs                      |  195 +-
+ src-tauri/src/feat/ai_group.rs                     |   19 +-
  src/components/proxy/ai-group/ai-group-badge.tsx   |   68 +-
- src/components/proxy/ai-group/ai-group-toolbar.tsx |   69 +-
- src/services/ai-group-service.ts                   |   66 +-
- 6 files changed, 675 insertions(+), 2748 deletions(-)
+ src/components/proxy/ai-group/ai-group-toolbar.tsx |  389 ++-
+ src/services/ai-group-service.ts                   |   93 +-
+ 6 files changed, 1087 insertions(+), 2831 deletions(-)
 
 --- Changes ---
 
 patches/ai-group-feature.patch
-  @@ -1,2643 +1,514 @@
+  @@ -1,2643 +1,519 @@
   -diff --git a/README.md b/README.md
   -index 2840761..3e843b8 100644
   ---- a/README.md
@@ -110,27 +110,194 @@ patches/ai-group-feature.patch
   -+  - `DOMAIN-SUFFIX,ippure.com`
   -+  - `GEOSITE,openai` / `GEOSITE,google-gemini`
   -+- 无论切换订阅或远程配置更新，AI 分组与路由规则始终自动生效，告别手动写配置。
-  ... (2995 lines truncated)
-  +514 -2572
+  ... (2992 lines truncated)
+  +515 -2568
 
 src-tauri/src/cmd/ai_group.rs
-  @@ -78,8 +78,12 @@ pub async fn save_ai_group_nodes(nodes: Vec<String>) -> CmdResult<()> {
+  @@ -11,17 +11,30 @@ use crate::{
+  +#[derive(Debug, Clone, Serialize, Deserialize)]
+  +#[serde(rename_all = "camelCase")]
+  +pub struct AiSiteUnlockItem {
+  +    pub name: String,
+  +    pub ok: bool,
+  +    pub status: String,
+  +    pub region: Option<String>,
+  +}
+  +
+   #[derive(Debug, Clone, Serialize, Deserialize)]
+   #[serde(rename_all = "camelCase")]
+   pub struct AiUnlockResult {
+       pub node_name: String,
+  +    pub items: Vec<AiSiteUnlockItem>,
+  +    pub total_tested: usize,
+  +    pub total_passed: usize,
+  +    pub status_text: String,
+  +    pub qualified: bool,
+       pub gpt_ok: bool,
+       pub gpt_status: String,
+       pub gpt_region: Option<String>,
+       pub gemini_ok: bool,
+       pub gemini_status: String,
+       pub gemini_region: Option<String>,
+  -    pub qualified: bool,
+   }
+   
+   #[derive(Debug, Clone, Deserialize)]
+  @@ -78,8 +91,81 @@ pub async fn save_ai_group_nodes(nodes: Vec<String>) -> CmdResult<()> {
   +static NODE_TEST_MUTEX: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
   +
+  +async fn test_single_ai_target(client: &Client, target: &str) -> AiSiteUnlockItem {
+  +    let lower = target.trim().to_lowercase();
+  +    if lower == "chatgpt" || lower == "chatgpt web" {
+  +        let res = clash_verge_media_unlock::check_media_unlock_item(client, "ChatGPT Web").await;
+  +        let item = res.unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("ChatGPT Web", "Failed", None));
+  +        let ok = item.status == "Yes";
+  +        AiSiteUnlockItem {
+  +            name: "ChatGPT".to_string(),
+  +            ok,
+  +            status: if ok { "成功".to_string() } else { item.status },
+  +            region: item.region,
+  +        }
+  +    } else if lower == "claude" {
+  +        let res = clash_verge_media_unlock::check_media_unlock_item(client, "Claude").await;
+  +        let item = res.unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("Claude", "Failed", None));
+  +        let ok = item.status == "Yes";
+  +        AiSiteUnlockItem {
+  +            name: "Claude".to_string(),
+  +            ok,
+  +            status: if ok { "成功".to_string() } else { item.status },
+  +            region: item.region,
+  +        }
+  +    } else if lower == "gemini" {
+  +        let res = clash_verge_media_unlock::check_media_unlock_item(client, "Gemini").await;
+  +        let item = res.unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("Gemini", "Failed", None));
+  +        let ok = item.status == "Yes";
+  +        AiSiteUnlockItem {
+  +            name: "Gemini".to_string(),
+  +            ok,
+  +            status: if ok { "成功".to_string() } else { item.status },
+  +            region: item.region,
+  +        }
+  +    } else if lower == "copilot" || lower == "github copilot" {
+  +        match client.get("https://api.githubcopilot.com").send().await {
+  +            Ok(resp) => {
+  +                let region = resp
+  +                    .headers()
+  +                    .get("x-github-edge-region")
+  +                    .and_then(|h| h.to_str().ok())
+  +                    .map(|s| s.to_string());
+  +                let ok = resp.status().as_u16() < 500;
+  +                AiSiteUnlockItem {
+  +                    name: "GitHub Copilot".to_string(),
+  +                    ok,
+  +                    status: if ok {
+  +                        "成功".to_string()
+  +                    } else {
+  +                        format!("HTTP {}", resp.status())
+  +                    },
+  +                    region,
+  +                }
+  +            }
+  +            Err(_) => AiSiteUnlockItem {
+  +                name: "GitHub Copilot".to_string(),
+  +                ok: false,
+  +                status: "连接失败".to_string(),
+  +                region: None,
+  +            },
+  +        }
+  +    } else {
+  +        AiSiteUnlockItem {
+  +            name: target.to_string(),
+  +            ok: false,
+  +            status: "未支持".to_string(),
+  +            region: None,
+  +        }
+  +    }
+  +}
+  +
    #[command]
-   pub async fn check_node_ai_unlock(node_name: String) -> CmdResult<AiUnlockResult> {
+  -pub async fn check_node_ai_unlock(node_name: String) -> CmdResult<AiUnlockResult> {
+  +pub async fn check_node_ai_unlock(node_name: String, targets: Option<Vec<String>>) -> CmdResult<AiUnlockResult> {
   +    let _lock = NODE_TEST_MUTEX.lock().await;
   +
        // 1. Switch AI分组 to the specified candidate node
        let _ = Handle::mihomo().select_node_for_group(AI_GROUP_NAME, &node_name).await;
    
-  @@ -129,6 +133,8 @@ struct IpQueryResponse {
+  @@ -89,30 +175,53 @@ pub async fn check_node_ai_unlock(node_name: String) -> CmdResult<AiUnlockResult
+  -    // 3. Test ChatGPT and Gemini unlock status concurrently
+  -    let (gpt_res, gemini_res) = tokio::join!(
+  -        clash_verge_media_unlock::check_media_unlock_item(&client, "ChatGPT Web"),
+  -        clash_verge_media_unlock::check_media_unlock_item(&client, "Gemini"),
+  -    );
+  +    let target_list = match targets {
+  +        Some(t) if !t.is_empty() => t,
+  +        _ => vec!["ChatGPT".to_string(), "Claude".to_string(), "Gemini".to_string()],
+  +    };
+  +
+  +    // 3. Test selected AI targets concurrently
+  +    let mut check_tasks = Vec::new();
+  +    for target in &target_list {
+  +        check_tasks.push(test_single_ai_target(&client, target));
+  +    }
+  +
+  +    let items = futures::future::join_all(check_tasks).await;
+  +
+  +    let total_tested = items.len();
+  +    let total_passed = items.iter().filter(|i| i.ok).count();
+  +
+  +    let (status_text, qualified) = if total_tested > 0 && total_passed == total_tested {
+  +        ("全部通过".to_string(), true)
+  +    } else if total_passed > 0 {
+  +        ("部分通过".to_string(), false)
+  +    } else {
+  +        ("全部不通过".to_string(), false)
+  +    };
+   
+  -    let gpt_item =
+  -        gpt_res.unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("ChatGPT Web", "Failed", None));
+  -    let gemini_item =
+  -        gemini_res.unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("Gemini", "Failed", None));
+  +    let gpt_item = items.iter().find(|i| i.name == "ChatGPT");
+  +    let gpt_ok = gpt_item.map_or(false, |i| i.ok);
+  +    let gpt_status = gpt_item.map_or_else(|| "Not tested".to_string(), |i| i.status.clone());
+  +    let gpt_region = gpt_item.and_then(|i| i.region.clone());
+   
+  -    let gpt_ok = gpt_item.status == "Yes";
+  -    let gemini_ok = gemini_item.status == "Yes";
+  -    let qualified = gpt_ok && gemini_ok;
+  +    let gemini_item = items.iter().find(|i| i.name == "Gemini");
+  +    let gemini_ok = gemini_item.map_or(false, |i| i.ok);
+  +    let gemini_status = gemini_item.map_or_else(|| "Not tested".to_string(), |i| i.status.clone());
+  +    let gemini_region = gemini_item.and_then(|i| i.region.clone());
+   
+       Ok(AiUnlockResult {
+           node_name,
+  +        items,
+  +        total_tested,
+  +        total_passed,
+  +        status_text,
+  +        qualified,
+           gpt_ok,
+  -        gpt_status: gpt_item.status,
+  -        gpt_region: gpt_item.region,
+  +        gpt_status,
+  +        gpt_region,
+           gemini_ok,
+  -        gemini_status: gemini_item.status,
+  -        gemini_region: gemini_item.region,
+  -        qualified,
+  +        gemini_status,
+  +        gemini_region,
+       })
+   }
+   
+  @@ -129,6 +238,8 @@ struct IpQueryResponse {
   +    let _lock = NODE_TEST_MUTEX.lock().await;
   +
        // 1. Switch AI分组 to the specified node
        let _ = Handle::mihomo().select_node_for_group(AI_GROUP_NAME, &node_name).await;
    
-  @@ -159,29 +165,55 @@ pub async fn check_node_ippure(node_name: String) -> CmdResult<IpPureInfo> {
+  @@ -159,29 +270,55 @@ pub async fn check_node_ippure(node_name: String) -> CmdResult<IpPureInfo> {
   -    // If my.ippure.com did not provide fraud_score directly, query api.ipquery.io for risk_score & datacenter
   +    // If my.ippure.com did not provide fraud_score directly, query api.ipquery.io for risk & datacenter
        if fraud_score.is_none() {
@@ -193,7 +360,7 @@ src-tauri/src/cmd/ai_group.rs
    
        let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
    
-  +42 -10
+  +166 -29
 
 src-tauri/src/feat/ai_group.rs
   @@ -100,10 +100,15 @@ pub async fn enhance_ai_group(mut config: Mapping) -> Mapping {
@@ -212,7 +379,27 @@ src-tauri/src/feat/ai_group.rs
        } else if !all_proxy_names.is_empty() {
            all_proxy_names.clone()
        } else {
-  +8 -3
+  @@ -158,14 +163,22 @@ pub async fn enhance_ai_group(mut config: Mapping) -> Mapping {
+  +        format!("DOMAIN-SUFFIX,anthropic.com,{AI_GROUP_NAME}"),
+  +        format!("DOMAIN-SUFFIX,claude.ai,{AI_GROUP_NAME}"),
+  +        format!("DOMAIN-KEYWORD,anthropic,{AI_GROUP_NAME}"),
+  +        format!("DOMAIN-KEYWORD,claude,{AI_GROUP_NAME}"),
+           format!("DOMAIN-SUFFIX,gemini.google.com,{AI_GROUP_NAME}"),
+           format!("DOMAIN-SUFFIX,generativelanguage.googleapis.com,{AI_GROUP_NAME}"),
+           format!("DOMAIN-SUFFIX,bard.google.com,{AI_GROUP_NAME}"),
+           format!("DOMAIN-SUFFIX,makersuite.google.com,{AI_GROUP_NAME}"),
+           format!("DOMAIN,ai.google.dev,{AI_GROUP_NAME}"),
+  +        format!("DOMAIN-SUFFIX,githubcopilot.com,{AI_GROUP_NAME}"),
+  +        format!("DOMAIN-SUFFIX,cursor.com,{AI_GROUP_NAME}"),
+  +        format!("DOMAIN-SUFFIX,cursor.sh,{AI_GROUP_NAME}"),
+           format!("DOMAIN-SUFFIX,ippure.com,{AI_GROUP_NAME}"),
+           format!("DOMAIN-SUFFIX,ipquery.io,{AI_GROUP_NAME}"),
+           format!("GEOSITE,openai,{AI_GROUP_NAME}"),
+  +        format!("GEOSITE,anthropic,{AI_GROUP_NAME}"),
+           format!("GEOSITE,google-gemini,{AI_GROUP_NAME}"),
+       ];
+   
+  +16 -3
 
 src/components/proxy/ai-group/ai-group-badge.tsx
   @@ -66,17 +66,15 @@ export const AIGroupBadge = ({ nodeName, groupName }: BadgeProps) => {
@@ -324,196 +511,7 @@ src/components/proxy/ai-group/ai-group-badge.tsx
            )}
          </Box>
   @@ -357,7 +349,7 @@ export const AIGroupNodeSubInfo = ({
-  -        网络评分: {pure}分 · {rating.label}
-  +        {rating.text}
-         </Box>
-   
-         {info.ip && (
-  @@ -373,16 +365,16 @@ export const AIGroupNodeSubInfo = ({
-  -      {isRes !== undefined && (
-  +      {isRes === true && (
-           <Typography
-             variant="caption"
-             sx={{
-               fontSize: '11px',
-               fontWeight: 500,
-  -            color: isRes ? '#4caf50' : '#ff9800',
-  +            color: '#4caf50',
-             }}
-           >
-  -          {isRes ? '原生住宅 IP' : '机房数据中心'}
-  +          原生住宅 IP
-           </Typography>
-         )}
-       </Box>
-  +30 -38
-
-src/components/proxy/ai-group/ai-group-toolbar.tsx
-  @@ -383,7 +383,7 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
-  -          测网络评分
-  +          测 IPPure
-           </Button>
-         </Stack>
-   
-  @@ -415,7 +415,7 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
-  -                : 'IPPure 网络节点评分检测'}
-  +                : 'IPPure 风险检测'}
-               </Typography>
-             </Box>
-             <IconButton
-  @@ -431,13 +431,12 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
-  -              <b>只有两项均通过的节点，才会一起测试 IPPure 网络评分</b>，
-  +              <b>只有两项均通过的节点，才会一起测试 IPPure 风险评级</b>，
-                 并自动加入【AI分组】，规则会自动将 AI 流量路由至该组。
-               </Alert>
-             ) : (
-               <Alert severity="info" sx={{ mb: 2, fontSize: '13px' }}>
-  -              通过 <b>IPPure</b> 检测 <b>AI分组下节点</b> 的网络评分、出口 IP
-  -              与原生住宅/机房属性。
-  +              通过 <b>IPPure</b> 检测 <b>AI分组下节点</b> 的风险系数与出口 IP。
-               </Alert>
-             )}
-   
-  @@ -546,27 +545,21 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
-  -                                  style={{ color: '#2e7d32', fontWeight: 600 }}
-  +                                  style={{
-  +                                    color: rating.color,
-  +                                    fontWeight: 600,
-  +                                  }}
-                                   >
-  -                                  网络评分:{' '}
-  -                                  {item.ippureResult.pureScore ??
-  -                                    100 - (item.ippureResult.fraudScore ?? 0)}
-  -                                  分
-  +                                  {rating.text}
-                                   </span>
-                                   <span>
-                                     出口 IP: {item.ippureResult.ip || '-'}
-                                   </span>
-  -                                <span
-  -                                  style={{
-  -                                    color: item.ippureResult.isResidential
-  -                                      ? '#4caf50'
-  -                                      : '#ff9800',
-  -                                  }}
-  -                                >
-  -                                  {item.ippureResult.isResidential
-  -                                    ? '原生住宅 IP'
-  -                                    : '机房数据中心'}
-  -                                </span>
-  +                                {item.ippureResult.isResidential && (
-  +                                  <span style={{ color: '#4caf50' }}>
-  +                                    原生住宅 IP
-  +                                  </span>
-  +                                )}
-                                 </Box>
-                               ) : null}
-                             </Box>
-  @@ -580,24 +573,20 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
-  -                          <span>IP: {item.ippureResult.ip}</span>
-  -                          <span>
-  -                            网络评分:{' '}
-  -                            <b>
-  -                              {item.ippureResult.pureScore ??
-  -                                100 - (item.ippureResult.fraudScore ?? 0)}
-  -                              分
-  -                            </b>
-  -                          </span>
-  -                          <span>
-  -                            欺诈风险:{' '}
-  -                            <b>{item.ippureResult.fraudScore ?? '-'}</b>
-  -                          </span>
-  -                          <span>
-  -                            {item.ippureResult.isResidential
-  -                              ? '原生住宅'
-  -                              : '数据中心'}
-  +                          <span
-  +                            style={{
-  +                              color: rating.color,
-  +                              fontWeight: 600,
-  +                            }}
-  +                          >
-  +                            {rating.text}
-                             </span>
-  +                          <span>出口 IP: {item.ippureResult.ip}</span>
-  +                          {item.ippureResult.isResidential && (
-  +                            <span style={{ color: '#4caf50' }}>
-  +                              原生住宅 IP
-  +                            </span>
-  +                          )}
-                           </Box>
-                         ) : null
-                       }
-  @@ -613,7 +602,7 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
-  -                            ? `合格 · ${item.ippureResult.pureScore ?? 100 - (item.ippureResult.fraudScore ?? 0)}分`
-  +                            ? `合格 · ${rating.text}`
-                               : '合格'
-                             : '不合格'
-                         }
-  @@ -625,7 +614,7 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
-  -                      label={`网络评分 ${rating.score}分`}
-  +                      label={rating.text}
-                         sx={{
-                           height: 22,
-                           fontSize: '11px',
-  +29 -40
-
-src/services/ai-group-service.ts
-  @@ -173,18 +173,28 @@ class AiGroupService {
-  -   * 计算纯净度评级与对应颜色
-  +   * 计算 IPPure 风险评级与对应显示（与 ippure.com 网站一致）
-  +   * 0-15%: 极度纯净 (#166534)
-  +   * 15-25%: 纯净 (#22c55e)
-  +   * 25-40%: 中性 (#84cc16)
-  +   * 40-50%: 轻度风险 (#eab308)
-  +   * 50-70%: 中度风险 (#f97316)
-  +   * 70-100%: 极度风险 (#dc2626)
-      */
-     public getRating(fraudScore?: number): {
-  +    fraudScore: number
-       score: number
-       label: string
-  +    text: string
-       color: string
-       bgColor: string
-     } {
-  -    if (fraudScore === undefined || fraudScore === null) {
-  +    if (fraudScore === undefined || fraudScore === null || fraudScore < 0) {
-         return {
-  +        fraudScore: -1,
-           score: -1,
-           label: '未知',
-  +        text: '未知',
-           color: '#9e9e9e',
-           bgColor: 'rgba(158, 158, 158, 0.12)',
-         }
-  @@ -193,33 +203,61 @@ class AiGroupService {
-  +        fraudScore,
-           score: pureScore,
-  -        label: '极佳 (低风险)',
-  -        color: '#2e7d32',
-  -        bgColor: 'rgba(46, 125, 50, 0.12)',
-  +        label: '极度纯净',
-  +        text: `${fraudScore}% 极度纯净`,
-  +        color: '#166534',
-  +        bgColor: 'rgba(22, 101, 52, 0.12)',
-  +      }
-  +    }
-  +    if (fraudScore <= 25) {
-  +      return {
-  +        fraudScore,
-  +        score: pureScore,
-  +        label: '纯净',
-  +        text: `${fraudScore}% 纯净`,
-  +        color: '#22c55e',
-  +        bgColor: 'rgba(34, 197, 94, 0.12)',
-         }
-       }
-       if (fraudScore <= 40) {
-         return {
-  +        fraudScore,
-  +        score: pureScore,
 
 ... (more changes truncated)
-  +29 -5
+  +26 -34
 [full diff: rtk git diff --no-compact]
