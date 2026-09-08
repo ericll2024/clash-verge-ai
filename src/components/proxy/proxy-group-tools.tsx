@@ -98,6 +98,8 @@ export const ProxyGroupTools = memo(function ProxyGroupTools(props: Props) {
         ml: 2,
         ...sx,
       }}
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
     >
       {textState === 'filter' && (
         <Box sx={{ flex: '1 1 auto' }}>
@@ -187,6 +189,8 @@ export const ProxyGroupTools = memo(function ProxyGroupTools(props: Props) {
       </IconButton>
 
       <ProxySortDialog
+        key={groupName}
+        groupName={groupName}
         open={Boolean(sortAnchorEl)}
         anchorEl={sortAnchorEl}
         onClose={() => setSortAnchorEl(null)}

@@ -130,8 +130,12 @@ export const AiSitesDialog = ({
       onClose={onClose}
       maxWidth="md"
       fullWidth
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
       slotProps={{
         paper: {
+          onClick: (e: React.MouseEvent) => e.stopPropagation(),
+          onMouseDown: (e: React.MouseEvent) => e.stopPropagation(),
           sx: {
             borderRadius: 3,
             p: 1,
@@ -141,6 +145,8 @@ export const AiSitesDialog = ({
       }}
     >
       <DialogTitle
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
         sx={{
           display: 'flex',
           alignItems: 'center',
@@ -160,12 +166,22 @@ export const AiSitesDialog = ({
             </Typography>
           </Box>
         </Box>
-        <IconButton size="small" onClick={onClose}>
+        <IconButton
+          size="small"
+          onClick={(e) => {
+            e.stopPropagation()
+            onClose()
+          }}
+        >
           <CloseRounded fontSize="small" />
         </IconButton>
       </DialogTitle>
 
-      <DialogContent sx={{ px: 2, py: 1 }}>
+      <DialogContent
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+        sx={{ px: 2, py: 1 }}
+      >
         {/* 操作栏 */}
         <Box
           sx={{
@@ -490,11 +506,18 @@ export const AiSitesDialog = ({
         </Box>
       </DialogContent>
 
-      <DialogActions sx={{ px: 2, py: 1.5, justifyContent: 'flex-end' }}>
+      <DialogActions
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+        sx={{ px: 2, py: 1.5, justifyContent: 'flex-end' }}
+      >
         <Button
           variant="contained"
           color="primary"
-          onClick={onClose}
+          onClick={(e) => {
+            e.stopPropagation()
+            onClose()
+          }}
           sx={{ borderRadius: 2, px: 3, textTransform: 'none' }}
         >
           完成

@@ -409,12 +409,17 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
         direction="row"
         spacing={0.75}
         sx={{ ml: 1, alignItems: 'center' }}
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
       >
         <Button
           size="small"
           variant="contained"
           color="primary"
-          onClick={handleOpenAiTest}
+          onClick={(e) => {
+            e.stopPropagation()
+            handleOpenAiTest()
+          }}
           startIcon={<AutoAwesomeRounded fontSize="small" />}
           sx={{
             fontSize: '12px',
@@ -434,7 +439,10 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
           size="small"
           variant="outlined"
           color="primary"
-          onClick={() => setOpenSitesDialog(true)}
+          onClick={(e) => {
+            e.stopPropagation()
+            setOpenSitesDialog(true)
+          }}
           startIcon={<LanguageRounded fontSize="small" />}
           sx={{
             fontSize: '12px',
@@ -453,7 +461,10 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
           size="small"
           variant="outlined"
           color="inherit"
-          onClick={handleOpenIpPureTest}
+          onClick={(e) => {
+            e.stopPropagation()
+            handleOpenIpPureTest()
+          }}
           startIcon={<SecurityRounded fontSize="small" color="info" />}
           sx={{
             fontSize: '12px',
@@ -474,13 +485,19 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
         onClose={isRunning ? undefined : () => setOpenModal(false)}
         maxWidth="sm"
         fullWidth
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
         slotProps={{
           paper: {
+            onClick: (e: React.MouseEvent) => e.stopPropagation(),
+            onMouseDown: (e: React.MouseEvent) => e.stopPropagation(),
             sx: { borderRadius: 2, p: 1 },
           },
         }}
       >
         <DialogTitle
+          onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
           sx={{
             display: 'flex',
             alignItems: 'center',
@@ -501,13 +518,21 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
           <IconButton
             size="small"
             disabled={isRunning}
-            onClick={() => setOpenModal(false)}
+            onClick={(e) => {
+              e.stopPropagation()
+              setOpenModal(false)
+            }}
           >
             <CloseRounded />
           </IconButton>
         </DialogTitle>
 
-        <DialogContent dividers sx={{ pt: 1.5 }}>
+        <DialogContent
+          dividers
+          sx={{ pt: 1.5 }}
+          onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+        >
           {modalMode === 'ai' ? (
             <Alert severity="info" sx={{ mb: 1.5, fontSize: '12.5px' }}>
               测试节点对所选常用 AI 编程网站的解锁支持。
@@ -599,7 +624,11 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                 size="small"
                 variant="outlined"
                 disabled={isRunning}
-                onClick={() => setOpenSitesDialog(true)}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setOpenSitesDialog(true)
+                }}
+                onMouseDown={(e) => e.stopPropagation()}
                 startIcon={<TuneRounded fontSize="small" />}
                 sx={{
                   borderRadius: 2,
@@ -881,14 +910,21 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
           </List>
         </DialogContent>
 
-        <DialogActions sx={{ p: 1.5, justifyContent: 'space-between' }}>
+        <DialogActions
+          sx={{ p: 1.5, justifyContent: 'space-between' }}
+          onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+        >
           <Box>
             {modalMode === 'ai' && allPassedCount > 0 && !isRunning && (
               <Button
                 variant="contained"
                 color="success"
                 size="small"
-                onClick={handleApplyQualified}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleApplyQualified()
+                }}
                 sx={{ textTransform: 'none' }}
               >
                 将全部通过的节点加入 AI分组 ({allPassedCount})
@@ -902,7 +938,10 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                 variant="outlined"
                 color="error"
                 size="small"
-                onClick={stopTesting}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  stopTesting()
+                }}
                 startIcon={<StopRounded />}
               >
                 停止测试
@@ -912,7 +951,10 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                 variant="contained"
                 color="primary"
                 size="small"
-                onClick={startTesting}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  startTesting()
+                }}
                 startIcon={<PlayArrowRounded />}
               >
                 {completedCount > 0 ? '重新开始' : '开始测试'}
@@ -923,7 +965,10 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
               color="inherit"
               size="small"
               disabled={isRunning}
-              onClick={() => setOpenModal(false)}
+              onClick={(e) => {
+                e.stopPropagation()
+                setOpenModal(false)
+              }}
             >
               关闭
             </Button>

@@ -123,7 +123,11 @@ export const ProxySortDialog = ({
   }
 
   const content = (
-    <Box sx={{ width: 380, maxWidth: '100%', p: 0.5 }}>
+    <Box
+      sx={{ width: 380, maxWidth: '100%', p: 0.5 }}
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+    >
       {/* 标题与副标题 */}
       <Box
         sx={{
@@ -134,6 +138,8 @@ export const ProxySortDialog = ({
           alignItems: 'flex-start',
           justifyContent: 'space-between',
         }}
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
       >
         <Box>
           <Typography variant="h6" sx={{ fontWeight: 700, fontSize: '18px' }}>
@@ -155,7 +161,11 @@ export const ProxySortDialog = ({
         </Box>
         <IconButton
           size="small"
-          onClick={handleClose}
+          onClick={(e) => {
+            e.stopPropagation()
+            handleClose()
+          }}
+          onMouseDown={(e) => e.stopPropagation()}
           sx={{ mt: -0.5, mr: -1 }}
         >
           <CloseRounded fontSize="small" />
@@ -345,12 +355,18 @@ export const ProxySortDialog = ({
           alignItems: 'center',
           justifyContent: 'space-between',
         }}
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
       >
         <Button
           size="small"
           variant="text"
           color="inherit"
-          onClick={handleReset}
+          onClick={(e) => {
+            e.stopPropagation()
+            handleReset()
+          }}
+          onMouseDown={(e) => e.stopPropagation()}
           startIcon={<RestartAltRounded fontSize="small" />}
           sx={{ fontSize: '12px', textTransform: 'none' }}
         >
@@ -360,7 +376,11 @@ export const ProxySortDialog = ({
           size="small"
           variant="contained"
           color="primary"
-          onClick={handleClose}
+          onClick={(e) => {
+            e.stopPropagation()
+            handleClose()
+          }}
+          onMouseDown={(e) => e.stopPropagation()}
           sx={{ fontSize: '12px', textTransform: 'none', px: 2 }}
         >
           完成
@@ -374,13 +394,23 @@ export const ProxySortDialog = ({
       <Dialog
         open={open}
         onClose={handleClose}
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
         slotProps={{
           paper: {
+            onClick: (e: React.MouseEvent) => e.stopPropagation(),
+            onMouseDown: (e: React.MouseEvent) => e.stopPropagation(),
             sx: { borderRadius: 3, p: 0.5 },
           },
         }}
       >
-        <DialogContent sx={{ p: 0 }}>{content}</DialogContent>
+        <DialogContent
+          sx={{ p: 0 }}
+          onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          {content}
+        </DialogContent>
       </Dialog>
     )
   }
@@ -390,6 +420,8 @@ export const ProxySortDialog = ({
       open={open}
       anchorEl={anchorEl}
       onClose={handleClose}
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
       anchorOrigin={{
         vertical: 'bottom',
         horizontal: 'right',
@@ -400,6 +432,8 @@ export const ProxySortDialog = ({
       }}
       slotProps={{
         paper: {
+          onClick: (e: React.MouseEvent) => e.stopPropagation(),
+          onMouseDown: (e: React.MouseEvent) => e.stopPropagation(),
           sx: {
             borderRadius: 3,
             boxShadow: '0 8px 32px rgba(0,0,0,0.18)',
