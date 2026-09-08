@@ -74,9 +74,12 @@ pub async fn get_ai_group_state() -> CmdResult<AiGroupConfig> {
 }
 
 #[command]
-pub async fn save_ai_group_nodes(nodes: Vec<String>) -> CmdResult<()> {
+pub async fn save_ai_group_nodes(nodes: Vec<String>, custom_rules: Option<Vec<String>>) -> CmdResult<()> {
     let mut config = get_ai_group_config().await;
     config.nodes = nodes;
+    if let Some(rules) = custom_rules {
+        config.custom_rules = rules;
+    }
     save_ai_group_config(&config)
         .await
         .map_err(|e| CommandFailure::plain(format!("保存 AI 节点失败: {e}")))?;
@@ -310,6 +313,80 @@ async fn test_single_ai_target(client: &Client, target: &str) -> AiSiteUnlockIte
             }
             Err(_) => AiSiteUnlockItem {
                 name: "Poe (Quora)".to_string(),
+                ok: false,
+                status: "连接失败".to_string(),
+                region: None,
+            },
+        }
+    } else if lower.contains("antigravity") || lower.contains("cloudcode") {
+        match client.get("https://daily-cloudcode-pa.googleapis.com").send().await {
+            Ok(resp) => {
+                let status = resp.status().as_u16();
+                let ok = status < 500;
+                AiSiteUnlockItem {
+                    name: "Antigravity (Google)".to_string(),
+                    ok,
+                    status: if ok {
+                        "成功".to_string()
+                    } else {
+                        format!("HTTP {status}")
+                    },
+                    region: None,
+                }
+            }
+            Err(_) => AiSiteUnlockItem {
+                name: "Antigravity (Google)".to_string(),
+                ok: false,
+                status: "连接失败".to_string(),
+                region: None,
+            },
+        }
+    } else if lower.contains("cursor") {
+        match client.get("https://api2.cursor.sh").send().await {
+            Ok(resp) => {
+                let status = resp.status().as_u16();
+                let ok = status < 500;
+                AiSiteUnlockItem {
+                    name: "Cursor".to_string(),
+                    ok,
+                    status: if ok {
+                        "成功".to_string()
+                    } else {
+                        format!("HTTP {status}")
+                    },
+                    region: None,
+                }
+            }
+            Err(_) => AiSiteUnlockItem {
+                name: "Cursor".to_string(),
+                ok: false,
+                status: "连接失败".to_string(),
+                region: None,
+            },
+        }
+    } else if target.starts_with("http://") || target.starts_with("https://") || target.contains('.') {
+        let url = if target.starts_with("http") {
+            target.to_string()
+        } else {
+            format!("https://{target}")
+        };
+        match client.get(&url).send().await {
+            Ok(resp) => {
+                let status = resp.status().as_u16();
+                let ok = status < 500;
+                AiSiteUnlockItem {
+                    name: target.to_string(),
+                    ok,
+                    status: if ok {
+                        "成功".to_string()
+                    } else {
+                        format!("HTTP {status}")
+                    },
+                    region: None,
+                }
+            }
+            Err(_) => AiSiteUnlockItem {
+                name: target.to_string(),
                 ok: false,
                 status: "连接失败".to_string(),
                 region: None,

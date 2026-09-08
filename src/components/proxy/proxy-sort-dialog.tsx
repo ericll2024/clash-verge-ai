@@ -8,7 +8,6 @@ import {
   FormatListBulletedRounded,
   RestartAltRounded,
   SecurityRounded,
-  StarRounded,
 } from '@mui/icons-material'
 import {
   alpha,
@@ -100,13 +99,16 @@ export const ProxySortDialog = ({
     sortRulesService.resetSortRules()
   }
 
+  const handleClose = () => {
+    sortRulesService.applySort()
+    onClose()
+  }
+
   const renderIcon = (iconName: string) => {
     const iconSx = { color: 'primary.main', fontSize: 24 }
     switch (iconName) {
       case 'ippure':
         return <SecurityRounded sx={iconSx} />
-      case 'favorite':
-        return <StarRounded sx={iconSx} />
       case 'delay':
         return <BoltRounded sx={iconSx} />
       case 'name':
@@ -147,7 +149,11 @@ export const ProxySortDialog = ({
             多级规则级联生效，可长按拖拽或点击箭头调整优先级
           </Typography>
         </Box>
-        <IconButton size="small" onClick={onClose} sx={{ mt: -0.5, mr: -1 }}>
+        <IconButton
+          size="small"
+          onClick={handleClose}
+          sx={{ mt: -0.5, mr: -1 }}
+        >
           <CloseRounded fontSize="small" />
         </IconButton>
       </Box>
@@ -350,7 +356,7 @@ export const ProxySortDialog = ({
           size="small"
           variant="contained"
           color="primary"
-          onClick={onClose}
+          onClick={handleClose}
           sx={{ fontSize: '12px', textTransform: 'none', px: 2 }}
         >
           完成
@@ -363,7 +369,7 @@ export const ProxySortDialog = ({
     return (
       <Dialog
         open={open}
-        onClose={onClose}
+        onClose={handleClose}
         slotProps={{
           paper: {
             sx: { borderRadius: 3, p: 0.5 },
@@ -379,7 +385,7 @@ export const ProxySortDialog = ({
     <Popover
       open={open}
       anchorEl={anchorEl}
-      onClose={onClose}
+      onClose={handleClose}
       anchorOrigin={{
         vertical: 'bottom',
         horizontal: 'right',

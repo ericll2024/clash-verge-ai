@@ -1,10 +1,10 @@
-export type SortRuleId = 'ippure' | 'favorite' | 'delay' | 'name' | 'default'
+export type SortRuleId = 'ippure' | 'delay' | 'name' | 'default'
 
 export interface SortRuleItem {
   id: SortRuleId
   title: string
   subtitle: string
-  icon: 'ippure' | 'favorite' | 'delay' | 'name' | 'default'
+  icon: 'ippure' | 'delay' | 'name' | 'default'
 }
 
 export const ALL_SORT_RULES: Record<SortRuleId, SortRuleItem> = {
@@ -13,12 +13,6 @@ export const ALL_SORT_RULES: Record<SortRuleId, SortRuleItem> = {
     title: 'IP风险率',
     subtitle: '按IPPure风险率从低到高排列',
     icon: 'ippure',
-  },
-  favorite: {
-    id: 'favorite',
-    title: '收藏置顶',
-    subtitle: '已收藏的节点排在最前',
-    icon: 'favorite',
   },
   delay: {
     id: 'delay',
@@ -42,20 +36,17 @@ export const ALL_SORT_RULES: Record<SortRuleId, SortRuleItem> = {
 
 export const DEFAULT_SORT_ORDER: SortRuleId[] = [
   'ippure',
-  'favorite',
   'delay',
   'name',
   'default',
 ]
 
 const STORAGE_KEY_SORT_RULES = 'clash_verge_cascade_sort_rules'
-const STORAGE_KEY_FAVORITES = 'clash_verge_favorite_nodes'
 
 type Listener = () => void
 
 class SortRulesService {
   private sortRules: SortRuleId[] = [...DEFAULT_SORT_ORDER]
-  private favoriteNodes: Set<string> = new Set()
   private listeners: Set<Listener> = new Set()
 
   constructor() {
@@ -71,7 +62,6 @@ class SortRulesService {
         if (Array.isArray(parsed) && parsed.length > 0) {
           const validSet = new Set<SortRuleId>([
             'ippure',
-            'favorite',
             'delay',
             'name',
             'default',
@@ -79,21 +69,13 @@ class SortRulesService {
           const filtered = parsed.filter((id): id is SortRuleId =>
             validSet.has(id as SortRuleId),
           )
-          // Ensure all 5 rules are present
+          // Ensure all 4 rules are present
           DEFAULT_SORT_ORDER.forEach((rule) => {
             if (!filtered.includes(rule)) {
               filtered.push(rule)
             }
           })
           this.sortRules = filtered
-        }
-      }
-
-      const savedFavorites = localStorage.getItem(STORAGE_KEY_FAVORITES)
-      if (savedFavorites) {
-        const parsed = JSON.parse(savedFavorites) as string[]
-        if (Array.isArray(parsed)) {
-          this.favoriteNodes = new Set(parsed)
         }
       }
     } catch (e) {
@@ -108,10 +90,6 @@ class SortRulesService {
         STORAGE_KEY_SORT_RULES,
         JSON.stringify(this.sortRules),
       )
-      localStorage.setItem(
-        STORAGE_KEY_FAVORITES,
-        JSON.stringify(Array.from(this.favoriteNodes)),
-      )
     } catch (e) {
       console.error('[SortRulesService] 保存存储失败:', e)
     }
@@ -122,7 +100,7 @@ class SortRulesService {
     return () => this.listeners.delete(listener)
   }
 
-  private notify() {
+  public notify() {
     this.listeners.forEach((fn) => {
       try {
         fn()
@@ -162,24 +140,9 @@ class SortRulesService {
     this.setSortRules(updated)
   }
 
-  public getFavoriteNodes(): Set<string> {
-    return new Set(this.favoriteNodes)
-  }
-
-  public isFavoriteNode(nodeName: string): boolean {
-    return this.favoriteNodes.has(nodeName)
-  }
-
-  public toggleFavoriteNode(nodeName: string): boolean {
-    const isFav = this.favoriteNodes.has(nodeName)
-    if (isFav) {
-      this.favoriteNodes.delete(nodeName)
-    } else {
-      this.favoriteNodes.add(nodeName)
-    }
+  public applySort(): void {
     this.saveToStorage()
     this.notify()
-    return !isFav
   }
 }
 

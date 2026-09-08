@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 
+import { aiGroupService } from '@/services/ai-group-service'
 import delayManager from '@/services/delay'
-import { sortRulesService } from '@/services/sort-rules-service'
 import { compareByDelay } from '@/utils/delay'
 
 import { cascadeSortProxies, filterSort } from './use-filter-sort'
@@ -105,28 +105,33 @@ test('cascadeSortProxies sorts according to priority rules and handles drag reor
     nA,
   ])
 
-  // If Alpha is favorited, favorite rule puts Alpha first even if delay is higher
-  sortRulesService.toggleFavoriteNode('Alpha')
-  expect(cascadeSortProxies(list, 'group', ['favorite', 'delay'])).toEqual([
-    nA,
-    nC,
-    nB,
-  ])
-
-  // If order dragged to put 'name' before 'favorite': Alpha < Beta < Gamma
-  expect(cascadeSortProxies(list, 'group', ['name', 'favorite'])).toEqual([
+  // Rule: name -> delay
+  // Alpha < Beta < Gamma
+  expect(cascadeSortProxies(list, 'group', ['name', 'delay'])).toEqual([
     nA,
     nB,
     nC,
   ])
 
-  // If order dragged to put 'default' first: original index [nA, nB, nC]
+  // Rule: default -> delay
+  // Original index: nA, nB, nC
   expect(cascadeSortProxies(list, 'group', ['default', 'delay'])).toEqual([
     nA,
     nB,
     nC,
   ])
 
-  // Clean up favorite
-  sortRulesService.toggleFavoriteNode('Alpha')
+  // Rule: ippure -> delay
+  // If Alpha has fraudScore 10, Gamma has fraudScore 30, Beta untested (null)
+  vi.spyOn(aiGroupService, 'getCachedIpPure').mockImplementation((name) => {
+    if (name === 'Alpha') return { fraudScore: 10, pureScore: 90 }
+    if (name === 'Gamma') return { fraudScore: 30, pureScore: 70 }
+    return undefined
+  })
+  // Alpha (fraud 10) < Gamma (fraud 30) < Beta (untested)
+  expect(cascadeSortProxies(list, 'group', ['ippure', 'delay'])).toEqual([
+    nA,
+    nC,
+    nB,
+  ])
 })

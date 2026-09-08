@@ -1,23 +1,10 @@
-import {
-  CheckCircleOutlineRounded,
-  StarBorderRounded,
-  StarRounded,
-} from '@mui/icons-material'
-import {
-  alpha,
-  Box,
-  IconButton,
-  ListItemButton,
-  styled,
-  Typography,
-} from '@mui/material'
-import { useEffect, useState } from 'react'
+import { CheckCircleOutlineRounded } from '@mui/icons-material'
+import { alpha, Box, ListItemButton, styled, Typography } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 
 import { BaseLoading } from '@/components/base'
 import { useProxyDelayState } from '@/hooks/use-proxy-delay-state'
 import delayManager from '@/services/delay'
-import { sortRulesService } from '@/services/sort-rules-service'
 import {
   memberDetails,
   type ProxyGroupView,
@@ -51,16 +38,6 @@ export const ProxyItemMini = (props: Props) => {
     group.name,
   )
 
-  const [isFavorite, setIsFavorite] = useState(() =>
-    sortRulesService.isFavoriteNode(name),
-  )
-
-  useEffect(() => {
-    return sortRulesService.subscribe(() => {
-      setIsFavorite(sortRulesService.isFavoriteNode(name))
-    })
-  }, [name])
-
   return (
     <ListItemButton
       dense
@@ -87,7 +64,6 @@ export const ProxyItemMini = (props: Props) => {
             '&:hover .the-check': { display: !showDelay ? 'block' : 'none' },
             '&:hover .the-delay': { display: showDelay ? 'block' : 'none' },
             '&:hover .the-icon': { display: 'none' },
-            '&:hover .the-star': { display: 'inline-flex' },
             '& .the-pin, & .the-unpin': {
               position: 'absolute',
               fontSize: '12px',
@@ -197,31 +173,6 @@ export const ProxyItemMini = (props: Props) => {
           alignItems: 'center',
         }}
       >
-        {!unresolved && (
-          <IconButton
-            size="small"
-            className="the-star"
-            title={isFavorite ? '取消收藏' : '收藏置顶'}
-            onClick={(e) => {
-              e.preventDefault()
-              e.stopPropagation()
-              sortRulesService.toggleFavoriteNode(name)
-            }}
-            sx={{
-              p: 0.25,
-              mr: 0.25,
-              color: isFavorite ? '#f59e0b' : 'text.disabled',
-              display: isFavorite ? 'inline-flex' : 'none',
-              '&:hover': { color: '#f59e0b' },
-            }}
-          >
-            {isFavorite ? (
-              <StarRounded sx={{ fontSize: 16 }} />
-            ) : (
-              <StarBorderRounded sx={{ fontSize: 16 }} />
-            )}
-          </IconButton>
-        )}
         {!unresolved && delayValue === -2 && (
           <Widget>
             <BaseLoading />

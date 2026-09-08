@@ -1,11 +1,11 @@
 import {
   AutoAwesomeRounded,
-  CheckCircleRounded,
   CloseRounded,
+  LanguageRounded,
   PlayArrowRounded,
-  RadioButtonUncheckedRounded,
   SecurityRounded,
   StopRounded,
+  TuneRounded,
 } from '@mui/icons-material'
 import {
   Alert,
@@ -23,12 +23,11 @@ import {
   ListItem,
   ListItemText,
   Stack,
-  Switch,
   Typography,
   alpha,
   useTheme,
 } from '@mui/material'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 
 import { useProxiesData } from '@/providers/app-data-context'
 import {
@@ -39,6 +38,16 @@ import {
 import { enhanceProfiles } from '@/services/cmds'
 import { showNotice } from '@/services/notice-service'
 import type { ProxyGroupView, ResolvedProxyMember } from '@/types/proxy-view'
+
+import {
+  loadCustomSitesFromStorage,
+  loadSelectedSitesFromStorage,
+  PRESET_AI_SITES,
+  saveCustomSitesToStorage,
+  saveSelectedSitesToStorage,
+  type AISiteOption,
+} from './ai-sites-data'
+import { AiSitesDialog } from './ai-sites-dialog'
 
 interface Props {
   group: ProxyGroupView
@@ -140,78 +149,6 @@ const isRealProxyNode = (
   return true
 }
 
-interface AISiteOption {
-  id: string
-  name: string
-  domain: string
-  desc: string
-}
-
-const AVAILABLE_AI_SITES: AISiteOption[] = [
-  {
-    id: 'chatgpt',
-    name: 'ChatGPT / OpenAI',
-    domain: 'chatgpt.com',
-    desc: 'OpenAI 官方对话与 API',
-  },
-  {
-    id: 'claude',
-    name: 'Claude (Anthropic)',
-    domain: 'claude.ai',
-    desc: 'Anthropic 旗下 Claude 模型',
-  },
-  {
-    id: 'gemini',
-    name: 'Gemini (Google)',
-    domain: 'gemini.google.com',
-    desc: 'Google 大模型与开发接口',
-  },
-  {
-    id: 'telegram',
-    name: 'Telegram',
-    domain: 'telegram.org',
-    desc: '官方即时通信与 Bot API',
-  },
-  {
-    id: 'grok',
-    name: 'Grok (xAI)',
-    domain: 'x.ai',
-    desc: '马斯克 xAI 旗下智能助手',
-  },
-  {
-    id: 'copilot',
-    name: 'Copilot (微软)',
-    domain: 'copilot.microsoft.com',
-    desc: '微软 Copilot 助手与必应',
-  },
-  {
-    id: 'perplexity',
-    name: 'Perplexity AI',
-    domain: 'perplexity.ai',
-    desc: 'AI 智能学术搜索与问答',
-  },
-  {
-    id: 'deepseek',
-    name: 'DeepSeek (深度求索)',
-    domain: 'chat.deepseek.com',
-    desc: '深度求索开源大模型平台',
-  },
-  {
-    id: 'midjourney',
-    name: 'Midjourney',
-    domain: 'midjourney.com',
-    desc: 'AI 图像生成与创作平台',
-  },
-  {
-    id: 'poe',
-    name: 'Poe (Quora)',
-    domain: 'poe.com',
-    desc: '多模型集成对话平台',
-  },
-]
-
-const DEFAULT_SELECTED_SITES = ['chatgpt', 'gemini', 'telegram']
-
 export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
   const theme = useTheme()
   const { proxyView } = useProxiesData()
@@ -224,85 +161,31 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
   const [testList, setTestList] = useState<TestItemState[]>([])
   const [currentIndex, setCurrentIndex] = useState(0)
 
-  // 用户勾选需要测试的常用 AI 编程/工具网站（持久化记录）
+  // 弹窗选择/管理与自定义 AI 网站
+  const [openSitesDialog, setOpenSitesDialog] = useState(false)
+  const [customSites, setCustomSites] = useState<AISiteOption[]>(
+    loadCustomSitesFromStorage,
+  )
+
+  const allAvailableSites = useMemo<AISiteOption[]>(() => {
+    return [...PRESET_AI_SITES, ...customSites]
+  }, [customSites])
+
   const [selectedSites, setSelectedSites] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem('clash_verge_ai_test_sites')
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const allIds = new Set(AVAILABLE_AI_SITES.map((s) => s.id))
-          const valid = parsed
-            .map((id: string) => {
-              const lower = id.toLowerCase()
-              if (lower.includes('chatgpt') || lower.includes('openai'))
-                return 'chatgpt'
-              if (lower.includes('claude')) return 'claude'
-              if (lower.includes('gemini')) return 'gemini'
-              if (lower.includes('telegram')) return 'telegram'
-              if (lower.includes('grok')) return 'grok'
-              if (lower.includes('copilot')) return 'copilot'
-              if (lower.includes('perplexity')) return 'perplexity'
-              if (lower.includes('deepseek')) return 'deepseek'
-              if (lower.includes('midjourney')) return 'midjourney'
-              if (lower.includes('poe')) return 'poe'
-              return id
-            })
-            .filter((id: string) => allIds.has(id))
-          if (valid.length > 0) return Array.from(new Set(valid))
-        }
-      }
-    } catch {}
-    return DEFAULT_SELECTED_SITES
+    const custom = loadCustomSitesFromStorage()
+    return loadSelectedSitesFromStorage([...PRESET_AI_SITES, ...custom])
   })
 
-  const handleToggleSite = (siteId: string) => {
-    if (isRunning) return
-    setSelectedSites((prev) => {
-      let next: string[]
-      if (prev.includes(siteId)) {
-        if (prev.length <= 1) {
-          showNotice.info('至少需选择一个测试的 AI 网站')
-          return prev
-        }
-        next = prev.filter((id) => id !== siteId)
-      } else {
-        next = [...prev, siteId]
-      }
-      try {
-        localStorage.setItem('clash_verge_ai_test_sites', JSON.stringify(next))
-      } catch {}
-      return next
-    })
-  }
-
-  const handleSelectAllSites = () => {
-    if (isRunning) return
-    const allIds = AVAILABLE_AI_SITES.map((s) => s.id)
-    setSelectedSites(allIds)
-    try {
-      localStorage.setItem('clash_verge_ai_test_sites', JSON.stringify(allIds))
-    } catch {}
-  }
-
-  const handleClearSites = () => {
-    if (isRunning) return
-    setSelectedSites([])
-    try {
-      localStorage.setItem('clash_verge_ai_test_sites', JSON.stringify([]))
-    } catch {}
-  }
-
-  const handleResetDefaultSites = () => {
-    if (isRunning) return
-    setSelectedSites(DEFAULT_SELECTED_SITES)
-    try {
-      localStorage.setItem(
-        'clash_verge_ai_test_sites',
-        JSON.stringify(DEFAULT_SELECTED_SITES),
-      )
-    } catch {}
-  }
+  const selectedSitesSummary = useMemo(() => {
+    if (selectedSites.length === 0) return '未勾选任何测试网站'
+    const names = selectedSites
+      .map((id) => allAvailableSites.find((s) => s.id === id)?.name)
+      .filter(Boolean)
+    return (
+      names.slice(0, 4).join('、') +
+      (names.length > 4 ? ` 等 ${names.length} 个网站` : '')
+    )
+  }, [selectedSites, allAvailableSites])
 
   // 获取可测试的真实代理节点列表
   const getCandidateNodes = useCallback(() => {
@@ -409,10 +292,14 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
 
       try {
         if (modalMode === 'ai') {
-          // 1. 专门并发测试该节点对用户勾选的常用 AI 编程网站的解锁情况
+          // 1. 专门并发测试该节点对用户勾选的常用或自定义 AI 网站的解锁情况
+          const targets = selectedSites.map((id) => {
+            const item = allAvailableSites.find((s) => s.id === id)
+            return item?.domain || item?.name || id
+          })
           const aiRes = await aiGroupService.checkNodeAiUnlock(
             nodeName,
-            selectedSites,
+            targets,
           )
           updatedList[i].aiResult = aiRes
 
@@ -451,7 +338,8 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
 
       if (qualified.length > 0) {
         try {
-          await aiGroupService.saveAiNodes(qualified)
+          const customDomains = customSites.map((s) => s.domain).filter(Boolean)
+          await aiGroupService.saveAiNodes(qualified, customDomains)
           await enhanceProfiles()
           onRefresh?.()
           showNotice.success(
@@ -483,7 +371,8 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
     }
 
     try {
-      await aiGroupService.saveAiNodes(qualified)
+      const customDomains = customSites.map((s) => s.domain).filter(Boolean)
+      await aiGroupService.saveAiNodes(qualified, customDomains)
       await enhanceProfiles()
       onRefresh?.()
       showNotice.success(
@@ -611,12 +500,13 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
             </Alert>
           )}
 
-          {/* AI 工具网站卡片选择区域（对齐设计图） */}
+          {/* AI 工具网站紧凑摘要与弹窗选择入口 */}
           {modalMode === 'ai' && (
             <Box
               sx={{
                 mb: 2,
                 p: 1.5,
+                px: 2,
                 borderRadius: 2,
                 bgcolor: (t) =>
                   t.palette.mode === 'dark'
@@ -628,253 +518,77 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                       ? 'rgba(255, 255, 255, 0.08)'
                       : 'rgba(0, 0, 0, 0.06)'
                   }`,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 1.5,
               }}
             >
-              {/* 头部标题与说明 */}
-              <Box sx={{ mb: 1 }}>
-                <Typography
-                  variant="subtitle1"
-                  sx={{ fontWeight: 700, fontSize: '15px' }}
-                >
-                  AI 工具网站
-                </Typography>
-                <Typography
-                  variant="caption"
-                  sx={{
-                    color: 'text.secondary',
-                    fontSize: '11.5px',
-                    display: 'block',
-                  }}
-                >
-                  勾选后在 AI 专线筛选中批量测试这些网站并自动分流
-                </Typography>
-              </Box>
-
-              {/* 顶部操作按钮行：全选、清空、恢复默认、已选 X/10 */}
               <Box
                 sx={{
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
-                  mb: 1.25,
+                  gap: 1.25,
+                  minWidth: 0,
                 }}
               >
-                <Stack direction="row" spacing={0.75}>
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    color="inherit"
-                    disabled={isRunning}
-                    onClick={handleSelectAllSites}
-                    sx={{
-                      fontSize: '11.5px',
-                      borderRadius: 4,
-                      px: 1.25,
-                      py: 0.1,
-                      minWidth: 0,
-                      height: 24,
-                      textTransform: 'none',
-                    }}
-                  >
-                    全选
-                  </Button>
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    color="inherit"
-                    disabled={isRunning}
-                    onClick={handleClearSites}
-                    sx={{
-                      fontSize: '11.5px',
-                      borderRadius: 4,
-                      px: 1.25,
-                      py: 0.1,
-                      minWidth: 0,
-                      height: 24,
-                      textTransform: 'none',
-                    }}
-                  >
-                    清空
-                  </Button>
-                  <Button
-                    size="small"
-                    variant="contained"
-                    color="primary"
-                    disabled={isRunning}
-                    onClick={handleResetDefaultSites}
-                    sx={{
-                      fontSize: '11.5px',
-                      borderRadius: 4,
-                      px: 1.25,
-                      py: 0.1,
-                      minWidth: 0,
-                      height: 24,
-                      textTransform: 'none',
-                      boxShadow: 'none',
-                      bgcolor: alpha(theme.palette.primary.main, 0.15),
-                      color: 'primary.main',
-                      fontWeight: 600,
-                      '&:hover': {
-                        bgcolor: alpha(theme.palette.primary.main, 0.25),
-                        boxShadow: 'none',
-                      },
-                    }}
-                  >
-                    恢复默认
-                  </Button>
-                </Stack>
-
-                <Typography
-                  variant="caption"
+                <Box
                   sx={{
-                    color: 'text.secondary',
-                    fontWeight: 600,
-                    fontSize: '12px',
+                    width: 36,
+                    height: 36,
+                    borderRadius: '50%',
+                    bgcolor: (t) => alpha(t.palette.primary.main, 0.12),
+                    color: 'primary.main',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
                   }}
                 >
-                  已选 {selectedSites.length}/{AVAILABLE_AI_SITES.length}
-                </Typography>
+                  <LanguageRounded fontSize="small" />
+                </Box>
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography
+                    variant="subtitle2"
+                    sx={{ fontWeight: 700, fontSize: '14px' }}
+                  >
+                    AI 测试目标网站（已选 {selectedSites.length} 个）
+                  </Typography>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: 'text.secondary',
+                      fontSize: '11.5px',
+                      display: 'block',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      maxWidth: { xs: 260, sm: 380 },
+                    }}
+                  >
+                    {selectedSitesSummary}
+                  </Typography>
+                </Box>
               </Box>
 
-              {/* 10 个网站卡片列表（网格排布，可滚动） */}
-              <Box
+              <Button
+                size="small"
+                variant="outlined"
+                disabled={isRunning}
+                onClick={() => setOpenSitesDialog(true)}
+                startIcon={<TuneRounded fontSize="small" />}
                 sx={{
-                  maxHeight: 200,
-                  overflowY: 'auto',
-                  pr: 0.5,
-                  display: 'grid',
-                  gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
-                  gap: 0.75,
+                  borderRadius: 2,
+                  textTransform: 'none',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  px: 1.75,
+                  height: 32,
                 }}
               >
-                {AVAILABLE_AI_SITES.map((site) => {
-                  const checked = selectedSites.includes(site.id)
-                  return (
-                    <Box
-                      key={site.id}
-                      onClick={() => handleToggleSite(site.id)}
-                      sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        px: 1.25,
-                        py: 0.75,
-                        borderRadius: 2,
-                        border: '1px solid',
-                        borderColor: checked
-                          ? alpha(theme.palette.primary.main, 0.35)
-                          : (t) =>
-                              t.palette.mode === 'dark'
-                                ? 'rgba(255, 255, 255, 0.08)'
-                                : 'rgba(0, 0, 0, 0.06)',
-                        bgcolor: checked
-                          ? alpha(theme.palette.primary.main, 0.05)
-                          : (t) =>
-                              t.palette.mode === 'dark'
-                                ? 'rgba(255, 255, 255, 0.02)'
-                                : '#ffffff',
-                        cursor: isRunning ? 'not-allowed' : 'pointer',
-                        transition: 'all 0.15s ease',
-                        '&:hover': {
-                          bgcolor: checked
-                            ? alpha(theme.palette.primary.main, 0.09)
-                            : alpha(theme.palette.primary.main, 0.03),
-                        },
-                      }}
-                    >
-                      <Box
-                        sx={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 1,
-                          minWidth: 0,
-                        }}
-                      >
-                        {checked ? (
-                          <CheckCircleRounded
-                            sx={{
-                              color: 'primary.main',
-                              fontSize: 18,
-                              flexShrink: 0,
-                            }}
-                          />
-                        ) : (
-                          <RadioButtonUncheckedRounded
-                            sx={{
-                              color: 'text.disabled',
-                              fontSize: 18,
-                              flexShrink: 0,
-                            }}
-                          />
-                        )}
-
-                        <Box sx={{ minWidth: 0 }}>
-                          <Box
-                            sx={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 0.5,
-                              flexWrap: 'nowrap',
-                            }}
-                          >
-                            <Typography
-                              variant="body2"
-                              sx={{
-                                fontWeight: 600,
-                                fontSize: '12px',
-                                whiteSpace: 'nowrap',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                              }}
-                            >
-                              {site.name}
-                            </Typography>
-                            <Chip
-                              size="small"
-                              label={site.domain}
-                              sx={{
-                                height: 16,
-                                fontSize: '9px',
-                                bgcolor: alpha(
-                                  theme.palette.text.primary,
-                                  0.06,
-                                ),
-                                color: 'text.secondary',
-                                px: 0.25,
-                              }}
-                            />
-                          </Box>
-                          <Typography
-                            variant="caption"
-                            sx={{
-                              fontSize: '10px',
-                              color: 'text.secondary',
-                              display: 'block',
-                              whiteSpace: 'nowrap',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                            }}
-                          >
-                            {site.desc}
-                          </Typography>
-                        </Box>
-                      </Box>
-
-                      <Switch
-                        size="small"
-                        checked={checked}
-                        disabled={isRunning}
-                        sx={{
-                          pointerEvents: 'none',
-                          ml: 0.5,
-                          flexShrink: 0,
-                          transform: 'scale(0.75)',
-                        }}
-                      />
-                    </Box>
-                  )
-                })}
-              </Box>
+                选择与自定义
+              </Button>
             </Box>
           )}
 
@@ -1193,6 +907,21 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
           </Stack>
         </DialogActions>
       </Dialog>
+
+      <AiSitesDialog
+        open={openSitesDialog}
+        onClose={() => setOpenSitesDialog(false)}
+        selectedSites={selectedSites}
+        onChangeSelectedSites={(newSelected) => {
+          setSelectedSites(newSelected)
+          saveSelectedSitesToStorage(newSelected)
+        }}
+        customSites={customSites}
+        onChangeCustomSites={(newCustom) => {
+          setCustomSites(newCustom)
+          saveCustomSitesToStorage(newCustom)
+        }}
+      />
     </>
   )
 }

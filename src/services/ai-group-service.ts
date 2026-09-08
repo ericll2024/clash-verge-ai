@@ -149,11 +149,14 @@ class AiGroupService {
     return Array.from(this.aiNodes)
   }
 
-  public async saveAiNodes(nodes: string[]): Promise<void> {
+  public async saveAiNodes(
+    nodes: string[],
+    customRules?: string[],
+  ): Promise<void> {
     this.aiNodes = new Set(nodes)
     this.saveToStorage()
     this.notify()
-    await invoke('save_ai_group_nodes', { nodes })
+    await invoke('save_ai_group_nodes', { nodes, customRules })
   }
 
   public async checkNodeAiUnlock(

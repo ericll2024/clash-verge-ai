@@ -61,6 +61,7 @@ export const hasRenderableItems = (
 ): boolean => renderList.some((item) => item.type !== 0 || !item.group.hidden)
 
 type GroupCache = {
+  sortVersion: number
   now: string | undefined
   members: ProxyGroupView['members']
   headState: HeadState
@@ -291,6 +292,7 @@ export const useRenderList = (
       const cached = cache.get(group.name)
       if (
         cached &&
+        cached.sortVersion === sortVersion &&
         cached.now === group.now &&
         cached.members === group.members &&
         cached.headState === headState &&
@@ -314,15 +316,11 @@ export const useRenderList = (
       ]
 
       if (headState.open || !useRule) {
-        const effectiveSortType =
-          headState.sortType === 1 || headState.sortType === 2
-            ? headState.sortType
-            : 3
         const occurrences = filterSort(
           resolveOccurrences(proxyView, group),
           group.name,
           headState.filterText,
-          effectiveSortType,
+          3,
           latencyTimeout,
           {
             matchCase: headState.filterMatchCase,
@@ -360,6 +358,7 @@ export const useRenderList = (
       }
 
       cache.set(group.name, {
+        sortVersion,
         now: group.now,
         members: group.members,
         headState,

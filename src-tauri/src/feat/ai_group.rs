@@ -32,6 +32,8 @@ pub struct AiGroupConfig {
     pub enabled: bool,
     pub nodes: Vec<String>,
     pub ippure_cache: HashMap<String, IpPureInfo>,
+    #[serde(default)]
+    pub custom_rules: Vec<String>,
 }
 
 impl Default for AiGroupConfig {
@@ -40,6 +42,7 @@ impl Default for AiGroupConfig {
             enabled: true,
             nodes: Vec::new(),
             ippure_cache: HashMap::new(),
+            custom_rules: Vec::new(),
         }
     }
 }
@@ -171,6 +174,10 @@ pub async fn enhance_ai_group(mut config: Mapping) -> Mapping {
         format!("DOMAIN-SUFFIX,generativelanguage.googleapis.com,{AI_GROUP_NAME}"),
         format!("DOMAIN-SUFFIX,bard.google.com,{AI_GROUP_NAME}"),
         format!("DOMAIN-SUFFIX,makersuite.google.com,{AI_GROUP_NAME}"),
+        format!("DOMAIN-SUFFIX,daily-cloudcode-pa.googleapis.com,{AI_GROUP_NAME}"),
+        format!("DOMAIN-SUFFIX,cloudcode-pa.googleapis.com,{AI_GROUP_NAME}"),
+        format!("DOMAIN-SUFFIX,aistudio.google.com,{AI_GROUP_NAME}"),
+        format!("DOMAIN-SUFFIX,alkalimakersuite-pa.googleapis.com,{AI_GROUP_NAME}"),
         format!("DOMAIN,ai.google.dev,{AI_GROUP_NAME}"),
         format!("DOMAIN-SUFFIX,telegram.org,{AI_GROUP_NAME}"),
         format!("DOMAIN-SUFFIX,t.me,{AI_GROUP_NAME}"),
@@ -192,6 +199,21 @@ pub async fn enhance_ai_group(mut config: Mapping) -> Mapping {
         format!("GEOSITE,google-gemini,{AI_GROUP_NAME}"),
         format!("GEOSITE,telegram,{AI_GROUP_NAME}"),
     ];
+
+    let mut ai_rules = ai_rules;
+    for custom in &ai_config.custom_rules {
+        let clean = custom.trim();
+        if !clean.is_empty() {
+            let rule_str = if clean.contains(',') {
+                clean.to_string()
+            } else {
+                format!("DOMAIN-SUFFIX,{clean},{AI_GROUP_NAME}")
+            };
+            if !ai_rules.contains(&rule_str) {
+                ai_rules.push(rule_str);
+            }
+        }
+    }
 
     let rules_val = config
         .entry(Value::from("rules"))

@@ -100,21 +100,28 @@ export function cascadeSortProxies(
       ? latencyTimeout
       : DEFAULT_DELAY_TIMEOUT
 
-  const favorites = sortRulesService.getFavoriteNodes()
-
   const items = proxies.map((proxy, originalIndex) => {
     const name = proxy.member.ref.name
-    const cached = aiGroupService.getCachedIpPure(name)
+    const cached =
+      aiGroupService.getCachedIpPure(name) ??
+      aiGroupService.getCachedIpPure(name.trim())
+    let fraudScore =
+      cached?.fraudScore !== undefined && cached?.fraudScore !== null
+        ? cached.fraudScore
+        : null
+    if (
+      fraudScore === null &&
+      cached?.pureScore !== undefined &&
+      cached?.pureScore !== null
+    ) {
+      fraudScore = 100 - cached.pureScore
+    }
     return {
       proxy,
       name,
       originalIndex,
       delay: delayManager.getDelayFix(proxy.member, groupName),
-      isFav: favorites.has(name),
-      fraudScore:
-        cached?.fraudScore !== undefined && cached?.fraudScore !== null
-          ? cached.fraudScore
-          : null,
+      fraudScore,
     }
   })
 
@@ -131,10 +138,6 @@ export function cascadeSortProxies(
           return -1
         } else if (!hasA && hasB) {
           return 1
-        }
-      } else if (rule === 'favorite') {
-        if (a.isFav !== b.isFav) {
-          return a.isFav ? -1 : 1
         }
       } else if (rule === 'delay') {
         const cmp = compareByDelay(a.delay, b.delay, effectiveTimeout)
