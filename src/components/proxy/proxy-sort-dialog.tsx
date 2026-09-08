@@ -30,6 +30,7 @@ import {
 } from '@/services/sort-rules-service'
 
 interface Props {
+  groupName?: string
   open: boolean
   anchorEl?: HTMLElement | null
   onClose: () => void
@@ -37,6 +38,7 @@ interface Props {
 }
 
 export const ProxySortDialog = ({
+  groupName,
   open,
   anchorEl,
   onClose,
@@ -44,26 +46,26 @@ export const ProxySortDialog = ({
 }: Props) => {
   const theme = useTheme()
   const [rules, setRules] = useState<SortRuleId[]>(() =>
-    sortRulesService.getSortRules(),
+    sortRulesService.getSortRules(groupName),
   )
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null)
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null)
 
   useEffect(() => {
     return sortRulesService.subscribe(() => {
-      setRules(sortRulesService.getSortRules())
+      setRules(sortRulesService.getSortRules(groupName))
     })
-  }, [])
+  }, [groupName])
 
   const handleMoveUp = (index: number) => {
     if (index > 0) {
-      sortRulesService.moveRule(index, index - 1)
+      sortRulesService.moveRule(groupName, index, index - 1)
     }
   }
 
   const handleMoveDown = (index: number) => {
     if (index < rules.length - 1) {
-      sortRulesService.moveRule(index, index + 1)
+      sortRulesService.moveRule(groupName, index, index + 1)
     }
   }
 
@@ -84,7 +86,7 @@ export const ProxySortDialog = ({
   const handleDrop = (e: React.DragEvent, targetIndex: number) => {
     e.preventDefault()
     if (draggedIndex !== null && draggedIndex !== targetIndex) {
-      sortRulesService.moveRule(draggedIndex, targetIndex)
+      sortRulesService.moveRule(groupName, draggedIndex, targetIndex)
     }
     setDraggedIndex(null)
     setDragOverIndex(null)
@@ -96,7 +98,7 @@ export const ProxySortDialog = ({
   }
 
   const handleReset = () => {
-    sortRulesService.resetSortRules()
+    sortRulesService.resetSortRules(groupName)
   }
 
   const handleClose = () => {
@@ -135,7 +137,7 @@ export const ProxySortDialog = ({
       >
         <Box>
           <Typography variant="h6" sx={{ fontWeight: 700, fontSize: '18px' }}>
-            排列方式
+            排列方式{groupName ? ` · ${groupName}` : ''}
           </Typography>
           <Typography
             variant="caption"
@@ -146,7 +148,9 @@ export const ProxySortDialog = ({
               display: 'block',
             }}
           >
-            多级规则级联生效，可长按拖拽或点击箭头调整优先级
+            {groupName
+              ? `针对【${groupName}】独立生效，可拖拽或点击箭头调整优先级`
+              : '多级规则级联生效，可长按拖拽或点击箭头调整优先级'}
           </Typography>
         </Box>
         <IconButton

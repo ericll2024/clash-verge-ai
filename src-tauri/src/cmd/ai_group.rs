@@ -322,16 +322,27 @@ async fn test_single_ai_target(client: &Client, target: &str) -> AiSiteUnlockIte
         match client.get("https://daily-cloudcode-pa.googleapis.com").send().await {
             Ok(resp) => {
                 let status = resp.status().as_u16();
-                let ok = status < 500;
-                AiSiteUnlockItem {
-                    name: "Antigravity (Google)".to_string(),
-                    ok,
-                    status: if ok {
-                        "成功".to_string()
-                    } else {
-                        format!("HTTP {status}")
-                    },
-                    region: None,
+                if status == 403 || status == 451 {
+                    AiSiteUnlockItem {
+                        name: "Antigravity (Google)".to_string(),
+                        ok: false,
+                        status: "地区受限 (403)".to_string(),
+                        region: None,
+                    }
+                } else if status < 500 {
+                    AiSiteUnlockItem {
+                        name: "Antigravity (Google)".to_string(),
+                        ok: true,
+                        status: "成功".to_string(),
+                        region: None,
+                    }
+                } else {
+                    AiSiteUnlockItem {
+                        name: "Antigravity (Google)".to_string(),
+                        ok: false,
+                        status: format!("HTTP {status}"),
+                        region: None,
+                    }
                 }
             }
             Err(_) => AiSiteUnlockItem {

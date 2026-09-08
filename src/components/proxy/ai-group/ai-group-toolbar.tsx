@@ -50,7 +50,7 @@ import {
 import { AiSitesDialog } from './ai-sites-dialog'
 
 interface Props {
-  group: ProxyGroupView
+  group?: ProxyGroupView
   allMembers?: ResolvedProxyMember[]
   onRefresh?: () => void
 }
@@ -187,6 +187,10 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
     )
   }, [selectedSites, allAvailableSites])
 
+  const aiGroup = useMemo(() => {
+    return group ?? proxyView?.groups?.find((g) => g.name === 'AI分组')
+  }, [group, proxyView?.groups])
+
   // 获取可测试的真实代理节点列表
   const getCandidateNodes = useCallback(() => {
     const groupNames = new Set(proxyView?.groups?.map((g) => g.name) || [])
@@ -195,18 +199,18 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
 
     // 1. 优先从 proxyView.records 中取真实节点名称 (检查 record.type 和 record.name)
     if (proxyView?.records) {
-      const names = Object.values(proxyView.records)
+      const records = Object.values(proxyView.records)
+      const realNodeNames = records
         .filter((n) => isRealProxyNode(n.name, n.type, groupNames))
         .map((n) => n.name)
-      const unique = Array.from(new Set(names))
+      const unique = Array.from(new Set(realNodeNames))
       if (unique.length > 0) return unique
     }
-    // 2. 如果 allMembers 存在
+    // 2. 次选从 allMembers 中取
     if (allMembers && allMembers.length > 0) {
-      const names = allMembers
-        .map((m) => m.ref.name)
-        .filter((n) => isRealProxyNode(n, undefined, groupNames))
-      const unique = Array.from(new Set(names))
+      const unique = Array.from(
+        new Set(allMembers.map((m) => m.ref.name)),
+      ).filter((n) => isRealProxyNode(n, undefined, groupNames))
       if (unique.length > 0) return unique
     }
     // 3. 否则从所有分组收集真实节点名称
@@ -219,10 +223,10 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
       if (unique.length > 0) return unique
     }
     // 4. 兜底当前组的成员
-    return group.members
+    return (aiGroup?.members || [])
       .map((m) => m.name)
       .filter((n) => isRealProxyNode(n, undefined, groupNames))
-  }, [allMembers, group.members, proxyView?.groups, proxyView?.records])
+  }, [allMembers, aiGroup?.members, proxyView?.groups, proxyView?.records])
 
   // 打开 AI 测试弹窗
   const handleOpenAiTest = () => {
@@ -248,7 +252,7 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
     groupNames.add('AI分组')
     groupNames.add('GLOBAL')
 
-    const aiMembers = group.members
+    const aiMembers = (aiGroup?.members || [])
       .map((m) => m.name)
       .filter((n) => isRealProxyNode(n, undefined, groupNames))
 
@@ -424,6 +428,25 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
           }}
         >
           AI 节点测试
+        </Button>
+
+        <Button
+          size="small"
+          variant="outlined"
+          color="primary"
+          onClick={() => setOpenSitesDialog(true)}
+          startIcon={<LanguageRounded fontSize="small" />}
+          sx={{
+            fontSize: '12px',
+            textTransform: 'none',
+            px: 1.25,
+            py: 0.25,
+            height: '28px',
+            fontWeight: 500,
+            borderRadius: 1.5,
+          }}
+        >
+          AI 网站配置
         </Button>
 
         <Button

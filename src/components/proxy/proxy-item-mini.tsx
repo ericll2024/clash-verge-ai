@@ -46,9 +46,9 @@ export const ProxyItemMini = (props: Props) => {
       onClick={unresolved ? undefined : () => onClick?.(member)}
       sx={[
         {
-          minHeight: 56,
-          height: group.name === 'AI分组' ? 'auto' : 56,
-          py: group.name === 'AI分组' ? 0.75 : 0,
+          minHeight: 76,
+          height: group.name === 'AI分组' ? 'auto' : 76,
+          py: 0.75,
           borderRadius: 1.5,
           pl: 1.5,
           pr: 1,

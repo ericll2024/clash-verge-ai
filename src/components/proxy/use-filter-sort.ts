@@ -191,7 +191,7 @@ function sortProxies(
   return cascadeSortProxies(
     proxies,
     groupName,
-    sortRulesService.getSortRules(),
+    sortRulesService.getSortRules(groupName),
     latencyTimeout,
   )
 }

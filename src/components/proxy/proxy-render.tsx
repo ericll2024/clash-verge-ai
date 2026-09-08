@@ -21,7 +21,6 @@ import { useVerge } from '@/hooks/use-verge'
 import { useThemeMode } from '@/services/states'
 import type { ResolvedProxyMember } from '@/types/proxy-view'
 
-import { AIGroupToolbar } from './ai-group'
 import { ProxyGroupTools } from './proxy-group-tools'
 import { ProxyHead } from './proxy-head'
 import { ProxyItem } from './proxy-item'
@@ -181,7 +180,6 @@ export const ProxyRender = memo(function ProxyRender(props: RenderProps) {
                   minWidth: 0,
                 }}
               >
-                {group.name === 'AI分组' && <AIGroupToolbar group={group} />}
                 <ProxyGroupTools
                   url={group.testUrl}
                   groupName={group.name}
@@ -275,7 +273,7 @@ export const ProxyRender = memo(function ProxyRender(props: RenderProps) {
     return (
       <Box
         sx={{
-          height: 56,
+          height: 76,
           display: 'grid',
           my: 0.5,
           gap: 1,

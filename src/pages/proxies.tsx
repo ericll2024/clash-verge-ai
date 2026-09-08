@@ -5,6 +5,7 @@ import { useCallback, useEffect, useReducer, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { BasePage, TooltipIcon } from '@/components/base'
+import { AIGroupToolbar } from '@/components/proxy/ai-group'
 import { ProviderButton } from '@/components/proxy/provider-button'
 import { ProxyGroups } from '@/components/proxy/proxy-groups'
 import {
@@ -155,6 +156,8 @@ const ProxyPage = () => {
       header={
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <ProviderButton />
+
+          <AIGroupToolbar />
 
           <ButtonGroup size="small">
             {MODES.map((mode) => (

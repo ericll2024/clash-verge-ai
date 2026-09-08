@@ -109,6 +109,8 @@ export const ProxyHead = ({
       </IconButton>
 
       <ProxySortDialog
+        key={groupName}
+        groupName={groupName}
         open={Boolean(sortAnchorEl)}
         anchorEl={sortAnchorEl}
         onClose={() => setSortAnchorEl(null)}
