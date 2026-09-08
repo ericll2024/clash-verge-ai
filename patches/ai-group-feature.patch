@@ -2514,10 +2514,10 @@ index 00000000..454fd7db
 +}
 diff --git a/src/components/proxy/ai-group/ai-group-toolbar.tsx b/src/components/proxy/ai-group/ai-group-toolbar.tsx
 new file mode 100644
-index 00000000..64990eac
+index 00000000..571d53e5
 --- /dev/null
 +++ b/src/components/proxy/ai-group/ai-group-toolbar.tsx
-@@ -0,0 +1,950 @@
+@@ -0,0 +1,995 @@
 +import {
 +  AutoAwesomeRounded,
 +  CloseRounded,
@@ -2929,12 +2929,17 @@ index 00000000..64990eac
 +        direction="row"
 +        spacing={0.75}
 +        sx={{ ml: 1, alignItems: 'center' }}
++        onClick={(e) => e.stopPropagation()}
++        onMouseDown={(e) => e.stopPropagation()}
 +      >
 +        <Button
 +          size="small"
 +          variant="contained"
 +          color="primary"
-+          onClick={handleOpenAiTest}
++          onClick={(e) => {
++            e.stopPropagation()
++            handleOpenAiTest()
++          }}
 +          startIcon={<AutoAwesomeRounded fontSize="small" />}
 +          sx={{
 +            fontSize: '12px',
@@ -2954,7 +2959,10 @@ index 00000000..64990eac
 +          size="small"
 +          variant="outlined"
 +          color="primary"
-+          onClick={() => setOpenSitesDialog(true)}
++          onClick={(e) => {
++            e.stopPropagation()
++            setOpenSitesDialog(true)
++          }}
 +          startIcon={<LanguageRounded fontSize="small" />}
 +          sx={{
 +            fontSize: '12px',
@@ -2973,7 +2981,10 @@ index 00000000..64990eac
 +          size="small"
 +          variant="outlined"
 +          color="inherit"
-+          onClick={handleOpenIpPureTest}
++          onClick={(e) => {
++            e.stopPropagation()
++            handleOpenIpPureTest()
++          }}
 +          startIcon={<SecurityRounded fontSize="small" color="info" />}
 +          sx={{
 +            fontSize: '12px',
@@ -2994,13 +3005,19 @@ index 00000000..64990eac
 +        onClose={isRunning ? undefined : () => setOpenModal(false)}
 +        maxWidth="sm"
 +        fullWidth
++        onClick={(e) => e.stopPropagation()}
++        onMouseDown={(e) => e.stopPropagation()}
 +        slotProps={{
 +          paper: {
++            onClick: (e: React.MouseEvent) => e.stopPropagation(),
++            onMouseDown: (e: React.MouseEvent) => e.stopPropagation(),
 +            sx: { borderRadius: 2, p: 1 },
 +          },
 +        }}
 +      >
 +        <DialogTitle
++          onClick={(e) => e.stopPropagation()}
++          onMouseDown={(e) => e.stopPropagation()}
 +          sx={{
 +            display: 'flex',
 +            alignItems: 'center',
@@ -3021,13 +3038,21 @@ index 00000000..64990eac
 +          <IconButton
 +            size="small"
 +            disabled={isRunning}
-+            onClick={() => setOpenModal(false)}
++            onClick={(e) => {
++              e.stopPropagation()
++              setOpenModal(false)
++            }}
 +          >
 +            <CloseRounded />
 +          </IconButton>
 +        </DialogTitle>
 +
-+        <DialogContent dividers sx={{ pt: 1.5 }}>
++        <DialogContent
++          dividers
++          sx={{ pt: 1.5 }}
++          onClick={(e) => e.stopPropagation()}
++          onMouseDown={(e) => e.stopPropagation()}
++        >
 +          {modalMode === 'ai' ? (
 +            <Alert severity="info" sx={{ mb: 1.5, fontSize: '12.5px' }}>
 +              测试节点对所选常用 AI 编程网站的解锁支持。
@@ -3119,7 +3144,11 @@ index 00000000..64990eac
 +                size="small"
 +                variant="outlined"
 +                disabled={isRunning}
-+                onClick={() => setOpenSitesDialog(true)}
++                onClick={(e) => {
++                  e.stopPropagation()
++                  setOpenSitesDialog(true)
++                }}
++                onMouseDown={(e) => e.stopPropagation()}
 +                startIcon={<TuneRounded fontSize="small" />}
 +                sx={{
 +                  borderRadius: 2,
@@ -3401,14 +3430,21 @@ index 00000000..64990eac
 +          </List>
 +        </DialogContent>
 +
-+        <DialogActions sx={{ p: 1.5, justifyContent: 'space-between' }}>
++        <DialogActions
++          sx={{ p: 1.5, justifyContent: 'space-between' }}
++          onClick={(e) => e.stopPropagation()}
++          onMouseDown={(e) => e.stopPropagation()}
++        >
 +          <Box>
 +            {modalMode === 'ai' && allPassedCount > 0 && !isRunning && (
 +              <Button
 +                variant="contained"
 +                color="success"
 +                size="small"
-+                onClick={handleApplyQualified}
++                onClick={(e) => {
++                  e.stopPropagation()
++                  handleApplyQualified()
++                }}
 +                sx={{ textTransform: 'none' }}
 +              >
 +                将全部通过的节点加入 AI分组 ({allPassedCount})
@@ -3422,7 +3458,10 @@ index 00000000..64990eac
 +                variant="outlined"
 +                color="error"
 +                size="small"
-+                onClick={stopTesting}
++                onClick={(e) => {
++                  e.stopPropagation()
++                  stopTesting()
++                }}
 +                startIcon={<StopRounded />}
 +              >
 +                停止测试
@@ -3432,7 +3471,10 @@ index 00000000..64990eac
 +                variant="contained"
 +                color="primary"
 +                size="small"
-+                onClick={startTesting}
++                onClick={(e) => {
++                  e.stopPropagation()
++                  startTesting()
++                }}
 +                startIcon={<PlayArrowRounded />}
 +              >
 +                {completedCount > 0 ? '重新开始' : '开始测试'}
@@ -3443,7 +3485,10 @@ index 00000000..64990eac
 +              color="inherit"
 +              size="small"
 +              disabled={isRunning}
-+              onClick={() => setOpenModal(false)}
++              onClick={(e) => {
++                e.stopPropagation()
++                setOpenModal(false)
++              }}
 +            >
 +              关闭
 +            </Button>
@@ -3611,10 +3656,10 @@ index 00000000..d92c66ff
 +}
 diff --git a/src/components/proxy/ai-group/ai-sites-dialog.tsx b/src/components/proxy/ai-group/ai-sites-dialog.tsx
 new file mode 100644
-index 00000000..4a8c31c1
+index 00000000..f4c89381
 --- /dev/null
 +++ b/src/components/proxy/ai-group/ai-sites-dialog.tsx
-@@ -0,0 +1,505 @@
+@@ -0,0 +1,528 @@
 +import {
 +  AddRounded,
 +  CheckCircleRounded,
@@ -3747,8 +3792,12 @@ index 00000000..4a8c31c1
 +      onClose={onClose}
 +      maxWidth="md"
 +      fullWidth
++      onClick={(e) => e.stopPropagation()}
++      onMouseDown={(e) => e.stopPropagation()}
 +      slotProps={{
 +        paper: {
++          onClick: (e: React.MouseEvent) => e.stopPropagation(),
++          onMouseDown: (e: React.MouseEvent) => e.stopPropagation(),
 +          sx: {
 +            borderRadius: 3,
 +            p: 1,
@@ -3758,6 +3807,8 @@ index 00000000..4a8c31c1
 +      }}
 +    >
 +      <DialogTitle
++        onClick={(e) => e.stopPropagation()}
++        onMouseDown={(e) => e.stopPropagation()}
 +        sx={{
 +          display: 'flex',
 +          alignItems: 'center',
@@ -3777,12 +3828,22 @@ index 00000000..4a8c31c1
 +            </Typography>
 +          </Box>
 +        </Box>
-+        <IconButton size="small" onClick={onClose}>
++        <IconButton
++          size="small"
++          onClick={(e) => {
++            e.stopPropagation()
++            onClose()
++          }}
++        >
 +          <CloseRounded fontSize="small" />
 +        </IconButton>
 +      </DialogTitle>
 +
-+      <DialogContent sx={{ px: 2, py: 1 }}>
++      <DialogContent
++        onClick={(e) => e.stopPropagation()}
++        onMouseDown={(e) => e.stopPropagation()}
++        sx={{ px: 2, py: 1 }}
++      >
 +        {/* 操作栏 */}
 +        <Box
 +          sx={{
@@ -4107,11 +4168,18 @@ index 00000000..4a8c31c1
 +        </Box>
 +      </DialogContent>
 +
-+      <DialogActions sx={{ px: 2, py: 1.5, justifyContent: 'flex-end' }}>
++      <DialogActions
++        onClick={(e) => e.stopPropagation()}
++        onMouseDown={(e) => e.stopPropagation()}
++        sx={{ px: 2, py: 1.5, justifyContent: 'flex-end' }}
++      >
 +        <Button
 +          variant="contained"
 +          color="primary"
-+          onClick={onClose}
++          onClick={(e) => {
++            e.stopPropagation()
++            onClose()
++          }}
 +          sx={{ borderRadius: 2, px: 3, textTransform: 'none' }}
 +        >
 +          完成
@@ -4129,7 +4197,7 @@ index 00000000..cbc4f03f
 +export { AIGroupBadge, AIGroupNodeSubInfo } from './ai-group-badge'
 +export { AIGroupToolbar } from './ai-group-toolbar'
 diff --git a/src/components/proxy/proxy-group-tools.tsx b/src/components/proxy/proxy-group-tools.tsx
-index 55eca4cb..7235c08e 100644
+index 55eca4cb..81ec1753 100644
 --- a/src/components/proxy/proxy-group-tools.tsx
 +++ b/src/components/proxy/proxy-group-tools.tsx
 @@ -1,9 +1,7 @@
@@ -4176,7 +4244,16 @@ index 55eca4cb..7235c08e 100644
  
    useEffect(() => {
      delayManager.setUrl(groupName, testUrl?.trim() || url || defaultLatencyUrl)
-@@ -175,29 +173,25 @@ export const ProxyGroupTools = memo(function ProxyGroupTools(props: Props) {
+@@ -100,6 +98,8 @@ export const ProxyGroupTools = memo(function ProxyGroupTools(props: Props) {
+         ml: 2,
+         ...sx,
+       }}
++      onClick={(e) => e.stopPropagation()}
++      onMouseDown={(e) => e.stopPropagation()}
+     >
+       {textState === 'filter' && (
+         <Box sx={{ flex: '1 1 auto' }}>
+@@ -175,29 +175,27 @@ export const ProxyGroupTools = memo(function ProxyGroupTools(props: Props) {
        <IconButton
          size="small"
          color="inherit"
@@ -4207,6 +4284,8 @@ index 55eca4cb..7235c08e 100644
        </IconButton>
  
 +      <ProxySortDialog
++        key={groupName}
++        groupName={groupName}
 +        open={Boolean(sortAnchorEl)}
 +        anchorEl={sortAnchorEl}
 +        onClose={() => setSortAnchorEl(null)}
@@ -4460,10 +4539,19 @@ index 7b279c3a..d1ed20ec 100644
              <Widget>
                <BaseLoading />
 diff --git a/src/components/proxy/proxy-render.tsx b/src/components/proxy/proxy-render.tsx
-index 3f4b08b2..946c0fa9 100644
+index 3f4b08b2..b0e94d1b 100644
 --- a/src/components/proxy/proxy-render.tsx
 +++ b/src/components/proxy/proxy-render.tsx
-@@ -273,7 +273,7 @@ export const ProxyRender = memo(function ProxyRender(props: RenderProps) {
+@@ -179,6 +179,8 @@ export const ProxyRender = memo(function ProxyRender(props: RenderProps) {
+                   flex: '1 1 auto',
+                   minWidth: 0,
+                 }}
++                onClick={(e) => e.stopPropagation()}
++                onMouseDown={(e) => e.stopPropagation()}
+               >
+                 <ProxyGroupTools
+                   url={group.testUrl}
+@@ -273,7 +275,7 @@ export const ProxyRender = memo(function ProxyRender(props: RenderProps) {
      return (
        <Box
          sx={{
@@ -4474,10 +4562,10 @@ index 3f4b08b2..946c0fa9 100644
            gap: 1,
 diff --git a/src/components/proxy/proxy-sort-dialog.tsx b/src/components/proxy/proxy-sort-dialog.tsx
 new file mode 100644
-index 00000000..238fac06
+index 00000000..4bf603e9
 --- /dev/null
 +++ b/src/components/proxy/proxy-sort-dialog.tsx
-@@ -0,0 +1,414 @@
+@@ -0,0 +1,448 @@
 +import {
 +  ArrowDownwardRounded,
 +  ArrowUpwardRounded,
@@ -4603,7 +4691,11 @@ index 00000000..238fac06
 +  }
 +
 +  const content = (
-+    <Box sx={{ width: 380, maxWidth: '100%', p: 0.5 }}>
++    <Box
++      sx={{ width: 380, maxWidth: '100%', p: 0.5 }}
++      onClick={(e) => e.stopPropagation()}
++      onMouseDown={(e) => e.stopPropagation()}
++    >
 +      {/* 标题与副标题 */}
 +      <Box
 +        sx={{
@@ -4614,6 +4706,8 @@ index 00000000..238fac06
 +          alignItems: 'flex-start',
 +          justifyContent: 'space-between',
 +        }}
++        onClick={(e) => e.stopPropagation()}
++        onMouseDown={(e) => e.stopPropagation()}
 +      >
 +        <Box>
 +          <Typography variant="h6" sx={{ fontWeight: 700, fontSize: '18px' }}>
@@ -4635,7 +4729,11 @@ index 00000000..238fac06
 +        </Box>
 +        <IconButton
 +          size="small"
-+          onClick={handleClose}
++          onClick={(e) => {
++            e.stopPropagation()
++            handleClose()
++          }}
++          onMouseDown={(e) => e.stopPropagation()}
 +          sx={{ mt: -0.5, mr: -1 }}
 +        >
 +          <CloseRounded fontSize="small" />
@@ -4825,12 +4923,18 @@ index 00000000..238fac06
 +          alignItems: 'center',
 +          justifyContent: 'space-between',
 +        }}
++        onClick={(e) => e.stopPropagation()}
++        onMouseDown={(e) => e.stopPropagation()}
 +      >
 +        <Button
 +          size="small"
 +          variant="text"
 +          color="inherit"
-+          onClick={handleReset}
++          onClick={(e) => {
++            e.stopPropagation()
++            handleReset()
++          }}
++          onMouseDown={(e) => e.stopPropagation()}
 +          startIcon={<RestartAltRounded fontSize="small" />}
 +          sx={{ fontSize: '12px', textTransform: 'none' }}
 +        >
@@ -4840,7 +4944,11 @@ index 00000000..238fac06
 +          size="small"
 +          variant="contained"
 +          color="primary"
-+          onClick={handleClose}
++          onClick={(e) => {
++            e.stopPropagation()
++            handleClose()
++          }}
++          onMouseDown={(e) => e.stopPropagation()}
 +          sx={{ fontSize: '12px', textTransform: 'none', px: 2 }}
 +        >
 +          完成
@@ -4854,13 +4962,23 @@ index 00000000..238fac06
 +      <Dialog
 +        open={open}
 +        onClose={handleClose}
++        onClick={(e) => e.stopPropagation()}
++        onMouseDown={(e) => e.stopPropagation()}
 +        slotProps={{
 +          paper: {
++            onClick: (e: React.MouseEvent) => e.stopPropagation(),
++            onMouseDown: (e: React.MouseEvent) => e.stopPropagation(),
 +            sx: { borderRadius: 3, p: 0.5 },
 +          },
 +        }}
 +      >
-+        <DialogContent sx={{ p: 0 }}>{content}</DialogContent>
++        <DialogContent
++          sx={{ p: 0 }}
++          onClick={(e) => e.stopPropagation()}
++          onMouseDown={(e) => e.stopPropagation()}
++        >
++          {content}
++        </DialogContent>
 +      </Dialog>
 +    )
 +  }
@@ -4870,6 +4988,8 @@ index 00000000..238fac06
 +      open={open}
 +      anchorEl={anchorEl}
 +      onClose={handleClose}
++      onClick={(e) => e.stopPropagation()}
++      onMouseDown={(e) => e.stopPropagation()}
 +      anchorOrigin={{
 +        vertical: 'bottom',
 +        horizontal: 'right',
@@ -4880,6 +5000,8 @@ index 00000000..238fac06
 +      }}
 +      slotProps={{
 +        paper: {
++          onClick: (e: React.MouseEvent) => e.stopPropagation(),
++          onMouseDown: (e: React.MouseEvent) => e.stopPropagation(),
 +          sx: {
 +            borderRadius: 3,
 +            boxShadow: '0 8px 32px rgba(0,0,0,0.18)',
