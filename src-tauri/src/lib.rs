@@ -201,6 +201,7 @@ mod app_init {
             cmd::check_media_unlock_item,
             cmd::get_ai_group_state,
             cmd::save_ai_group_nodes,
+            cmd::save_ai_site_settings,
             cmd::check_node_ai_unlock,
             cmd::check_node_ippure,
         ]

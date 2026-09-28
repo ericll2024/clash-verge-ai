@@ -8,6 +8,8 @@ use tokio::fs;
 use crate::utils::dirs;
 
 pub const AI_GROUP_NAME: &str = "AI分组";
+pub const AI_TEST_GROUP_NAME: &str = "AI测试组";
+pub const AI_TEST_PORT: u16 = 7899;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -31,9 +33,15 @@ pub struct IpPureInfo {
 pub struct AiGroupConfig {
     pub enabled: bool,
     pub nodes: Vec<String>,
+    #[serde(default)]
+    pub manual_nodes: Vec<String>,
     pub ippure_cache: HashMap<String, IpPureInfo>,
     #[serde(default)]
     pub custom_rules: Vec<String>,
+    #[serde(default)]
+    pub site_groups: HashMap<String, String>,
+    #[serde(default)]
+    pub selected_sites: Option<Vec<String>>,
 }
 
 impl Default for AiGroupConfig {
@@ -41,8 +49,11 @@ impl Default for AiGroupConfig {
         Self {
             enabled: true,
             nodes: Vec::new(),
+            manual_nodes: Vec::new(),
             ippure_cache: HashMap::new(),
             custom_rules: Vec::new(),
+            site_groups: HashMap::new(),
+            selected_sites: None,
         }
     }
 }
@@ -102,129 +113,309 @@ pub async fn enhance_ai_group(mut config: Mapping) -> Mapping {
         .map(|map| map.keys().filter_map(Value::as_str).map(String::from).collect())
         .unwrap_or_default();
 
-    // Determine members of AI分组:
-    // Put qualified AI nodes first, then append other proxies so select_node_for_group never fails on candidate nodes during testing.
-    let mut group_proxies: Vec<String> = if !ai_config.nodes.is_empty() {
-        let mut list = ai_config.nodes.clone();
-        for p in &all_proxy_names {
-            if !list.contains(p) {
-                list.push(p.clone());
-            }
-        }
-        list
-    } else if !all_proxy_names.is_empty() {
-        all_proxy_names.clone()
-    } else {
-        Vec::new()
-    };
+    let all_proxy_set: HashSet<&str> = all_proxy_names.iter().map(|s| s.as_str()).collect();
 
-    if !group_proxies.iter().any(|s| s == "DIRECT") {
-        group_proxies.push("DIRECT".to_string());
+    // Valid nodes configured by user (tested nodes + manually added nodes)
+    let mut combined_nodes = ai_config.nodes.clone();
+    for mn in &ai_config.manual_nodes {
+        if !combined_nodes.contains(mn) {
+            combined_nodes.push(mn.clone());
+        }
     }
 
-    // 2. Ensure AI分组 exists in proxy-groups
-    let proxy_val_seq: Vec<Value> = group_proxies.into_iter().map(Value::from).collect();
-    let provider_val_seq: Vec<Value> = all_provider_names.into_iter().map(Value::from).collect();
+    let valid_nodes: Vec<String> = combined_nodes
+        .iter()
+        .filter(|n| all_proxy_set.contains(n.as_str()) || *n == "DIRECT" || *n == "REJECT")
+        .cloned()
+        .collect();
 
+    let (ai_group_proxies, ai_group_use): (Vec<Value>, Option<Vec<Value>>) = if !valid_nodes.is_empty() {
+        // User has explicit qualified nodes: strictly ONLY use these nodes, no extra proxies, no provider use!
+        (valid_nodes.into_iter().map(Value::from).collect(), None)
+    } else if !all_proxy_names.is_empty() {
+        // Initial state before any test: fallback to all proxies
+        let mut list = all_proxy_names.clone();
+        if !list.iter().any(|s| s == "DIRECT") {
+            list.push("DIRECT".to_string());
+        }
+        let prov = if !all_provider_names.is_empty() {
+            Some(all_provider_names.iter().cloned().map(Value::from).collect())
+        } else {
+            None
+        };
+        (list.into_iter().map(Value::from).collect(), prov)
+    } else {
+        let prov = if !all_provider_names.is_empty() {
+            Some(all_provider_names.iter().cloned().map(Value::from).collect())
+        } else {
+            None
+        };
+        (vec![Value::from("DIRECT")], prov)
+    };
+
+    // 2. Ensure AI分组 and AI测试组 exist in proxy-groups
     let groups_val = config
         .entry(Value::from("proxy-groups"))
         .or_insert_with(|| Value::Sequence(Vec::new()));
 
     if let Value::Sequence(groups) = groups_val {
-        let mut found = false;
+        let mut found_ai = false;
+        let mut found_test = false;
+
         for group in groups.iter_mut() {
             if let Some(map) = group.as_mapping_mut() {
-                if map.get("name").and_then(Value::as_str) == Some(AI_GROUP_NAME) {
-                    found = true;
-                    map.insert(Value::from("proxies"), Value::Sequence(proxy_val_seq.clone()));
-                    if !provider_val_seq.is_empty() {
-                        map.insert(Value::from("use"), Value::Sequence(provider_val_seq.clone()));
+                let name = map.get("name").and_then(Value::as_str);
+                if name == Some(AI_GROUP_NAME) {
+                    found_ai = true;
+                    map.insert(Value::from("proxies"), Value::Sequence(ai_group_proxies.clone()));
+                    if let Some(ref use_seq) = ai_group_use {
+                        map.insert(Value::from("use"), Value::Sequence(use_seq.clone()));
+                    } else {
+                        map.remove(&Value::from("use"));
                     }
-                    break;
+                } else if name == Some(AI_TEST_GROUP_NAME) {
+                    found_test = true;
+                    let test_proxies: Vec<Value> = if !all_proxy_names.is_empty() {
+                        all_proxy_names.iter().cloned().map(Value::from).collect()
+                    } else {
+                        vec![Value::from("DIRECT")]
+                    };
+                    map.insert(Value::from("proxies"), Value::Sequence(test_proxies));
+                    map.insert(Value::from("hidden"), Value::from(true));
+                    if !all_provider_names.is_empty() {
+                        let prov_seq: Vec<Value> = all_provider_names.iter().cloned().map(Value::from).collect();
+                        map.insert(Value::from("use"), Value::Sequence(prov_seq));
+                    }
                 }
             }
         }
 
-        if !found {
+        if !found_ai {
             let mut ai_group_map = Mapping::new();
             ai_group_map.insert(Value::from("name"), Value::from(AI_GROUP_NAME));
             ai_group_map.insert(Value::from("type"), Value::from("select"));
-            ai_group_map.insert(Value::from("proxies"), Value::Sequence(proxy_val_seq));
-            if !provider_val_seq.is_empty() {
-                ai_group_map.insert(Value::from("use"), Value::Sequence(provider_val_seq));
+            ai_group_map.insert(Value::from("proxies"), Value::Sequence(ai_group_proxies));
+            if let Some(use_seq) = ai_group_use {
+                ai_group_map.insert(Value::from("use"), Value::Sequence(use_seq));
             }
             groups.push(Value::Mapping(ai_group_map));
             logging!(info, Type::Core, "成功注入 AI分组 到 proxy-groups");
         }
+
+        if !found_test {
+            let mut test_group_map = Mapping::new();
+            test_group_map.insert(Value::from("name"), Value::from(AI_TEST_GROUP_NAME));
+            test_group_map.insert(Value::from("type"), Value::from("select"));
+            test_group_map.insert(Value::from("hidden"), Value::from(true));
+            let test_proxies: Vec<Value> = if !all_proxy_names.is_empty() {
+                all_proxy_names.iter().cloned().map(Value::from).collect()
+            } else {
+                vec![Value::from("DIRECT")]
+            };
+            test_group_map.insert(Value::from("proxies"), Value::Sequence(test_proxies));
+            if !all_provider_names.is_empty() {
+                let prov_seq: Vec<Value> = all_provider_names.iter().cloned().map(Value::from).collect();
+                test_group_map.insert(Value::from("use"), Value::Sequence(prov_seq));
+            }
+            groups.push(Value::Mapping(test_group_map));
+            logging!(info, Type::Core, "成功注入 AI测试组 到 proxy-groups");
+        }
     }
 
-    // 3. Prepend AI rules to rules sequence
-    let ai_rules = vec![
-        format!("DOMAIN-SUFFIX,openai.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,chatgpt.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,oaistatic.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,oaiusercontent.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-KEYWORD,openai,{AI_GROUP_NAME}"),
-        format!("DOMAIN-KEYWORD,chatgpt,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,anthropic.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,claude.ai,{AI_GROUP_NAME}"),
-        format!("DOMAIN-KEYWORD,anthropic,{AI_GROUP_NAME}"),
-        format!("DOMAIN-KEYWORD,claude,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,gemini.google.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,generativelanguage.googleapis.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,bard.google.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,makersuite.google.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,daily-cloudcode-pa.googleapis.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,cloudcode-pa.googleapis.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-KEYWORD,cloudcode-pa,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,aistudio.google.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,alkalimakersuite-pa.googleapis.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-KEYWORD,alkalimakersuite,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,cloudaicompanion.googleapis.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,aiplatform.googleapis.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,firebaseml.googleapis.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,proactivebackend-pa.googleapis.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN,ai.google.dev,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,deepmind.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,deepmind.google,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,generativeai.google,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,accounts.google.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,oauth2.googleapis.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,apis.google.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,cloudresourcemanager.googleapis.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,serviceusage.googleapis.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,googleusercontent.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,gstatic.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,telegram.org,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,t.me,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,telegram.me,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,x.ai,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,grok.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,githubcopilot.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,copilot.microsoft.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,cursor.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,cursor.sh,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,perplexity.ai,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,deepseek.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,midjourney.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,poe.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,ippure.com,{AI_GROUP_NAME}"),
-        format!("DOMAIN-SUFFIX,ipquery.io,{AI_GROUP_NAME}"),
-        format!("GEOSITE,openai,{AI_GROUP_NAME}"),
-        format!("GEOSITE,anthropic,{AI_GROUP_NAME}"),
-        format!("GEOSITE,google-gemini,{AI_GROUP_NAME}"),
-        format!("GEOSITE,google-deepmind,{AI_GROUP_NAME}"),
-        format!("GEOSITE,telegram,{AI_GROUP_NAME}"),
-    ];
+    // 3. Ensure ai-test-mixed listener is configured for AI testing port
+    let listeners_val = config
+        .entry(Value::from("listeners"))
+        .or_insert_with(|| Value::Sequence(Vec::new()));
 
-    let mut ai_rules = ai_rules;
+    if let Value::Sequence(listeners) = listeners_val {
+        let mut found_listener = false;
+        for listener in listeners.iter() {
+            if let Some(map) = listener.as_mapping() {
+                if map.get("name").and_then(Value::as_str) == Some("ai-test-mixed") {
+                    found_listener = true;
+                    break;
+                }
+            }
+        }
+        if !found_listener {
+            let mut listener_map = Mapping::new();
+            listener_map.insert(Value::from("name"), Value::from("ai-test-mixed"));
+            listener_map.insert(Value::from("type"), Value::from("mixed"));
+            listener_map.insert(Value::from("port"), Value::from(AI_TEST_PORT));
+            listener_map.insert(Value::from("listen"), Value::from("127.0.0.1"));
+            listeners.push(Value::Mapping(listener_map));
+            logging!(
+                info,
+                Type::Core,
+                "成功注入 ai-test-mixed (端口 {}) 到 listeners",
+                AI_TEST_PORT
+            );
+        }
+    }
+
+    // 4. Prepend AI rules to rules sequence
+    let test_rule = format!("IN-PORT,{AI_TEST_PORT},{AI_TEST_GROUP_NAME}");
+
+    let default_group = ai_config
+        .site_groups
+        .get("default")
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .unwrap_or(AI_GROUP_NAME);
+
+    let get_group = |site_id: &str| -> &str {
+        if let Some(target) = ai_config.site_groups.get(site_id) {
+            let t = target.trim();
+            if !t.is_empty() {
+                return t;
+            }
+        }
+        default_group
+    };
+
+    let is_site_enabled = |site_id: &str| -> bool {
+        match &ai_config.selected_sites {
+            Some(selected) => selected.iter().any(|s| s == site_id),
+            None => true,
+        }
+    };
+
+    let mut ai_rules = vec![test_rule];
+
+    if is_site_enabled("chatgpt") {
+        let g = get_group("chatgpt");
+        ai_rules.extend(vec![
+            format!("DOMAIN-SUFFIX,openai.com,{g}"),
+            format!("DOMAIN-SUFFIX,chatgpt.com,{g}"),
+            format!("DOMAIN-SUFFIX,oaistatic.com,{g}"),
+            format!("DOMAIN-SUFFIX,oaiusercontent.com,{g}"),
+            format!("DOMAIN-KEYWORD,openai,{g}"),
+            format!("DOMAIN-KEYWORD,chatgpt,{g}"),
+            format!("GEOSITE,openai,{g}"),
+        ]);
+    }
+
+    if is_site_enabled("claude") {
+        let g = get_group("claude");
+        ai_rules.extend(vec![
+            format!("DOMAIN-SUFFIX,anthropic.com,{g}"),
+            format!("DOMAIN-SUFFIX,claude.ai,{g}"),
+            format!("DOMAIN-KEYWORD,anthropic,{g}"),
+            format!("DOMAIN-KEYWORD,claude,{g}"),
+            format!("GEOSITE,anthropic,{g}"),
+        ]);
+    }
+
+    if is_site_enabled("gemini") {
+        let g = get_group("gemini");
+        ai_rules.extend(vec![
+            format!("DOMAIN-SUFFIX,gemini.google.com,{g}"),
+            format!("DOMAIN-SUFFIX,generativelanguage.googleapis.com,{g}"),
+            format!("DOMAIN-SUFFIX,bard.google.com,{g}"),
+            format!("DOMAIN-SUFFIX,makersuite.google.com,{g}"),
+            format!("DOMAIN-SUFFIX,aistudio.google.com,{g}"),
+            format!("DOMAIN-SUFFIX,alkalimakersuite-pa.googleapis.com,{g}"),
+            format!("DOMAIN-KEYWORD,alkalimakersuite,{g}"),
+            format!("DOMAIN-SUFFIX,cloudaicompanion.googleapis.com,{g}"),
+            format!("DOMAIN-SUFFIX,aiplatform.googleapis.com,{g}"),
+            format!("DOMAIN-SUFFIX,firebaseml.googleapis.com,{g}"),
+            format!("DOMAIN-SUFFIX,proactivebackend-pa.googleapis.com,{g}"),
+            format!("DOMAIN,ai.google.dev,{g}"),
+            format!("DOMAIN-SUFFIX,deepmind.com,{g}"),
+            format!("DOMAIN-SUFFIX,deepmind.google,{g}"),
+            format!("DOMAIN-SUFFIX,generativeai.google,{g}"),
+            format!("GEOSITE,google-gemini,{g}"),
+            format!("GEOSITE,google-deepmind,{g}"),
+        ]);
+    }
+
+    if is_site_enabled("antigravity") {
+        let g = get_group("antigravity");
+        ai_rules.extend(vec![
+            format!("DOMAIN-SUFFIX,daily-cloudcode-pa.googleapis.com,{g}"),
+            format!("DOMAIN-SUFFIX,cloudcode-pa.googleapis.com,{g}"),
+            format!("DOMAIN-KEYWORD,cloudcode-pa,{g}"),
+            format!("DOMAIN-SUFFIX,accounts.google.com,{g}"),
+            format!("DOMAIN-SUFFIX,oauth2.googleapis.com,{g}"),
+            format!("DOMAIN-SUFFIX,apis.google.com,{g}"),
+            format!("DOMAIN-SUFFIX,cloudresourcemanager.googleapis.com,{g}"),
+            format!("DOMAIN-SUFFIX,serviceusage.googleapis.com,{g}"),
+            format!("DOMAIN-SUFFIX,googleusercontent.com,{g}"),
+            format!("DOMAIN-SUFFIX,gstatic.com,{g}"),
+        ]);
+    }
+
+    if is_site_enabled("telegram") {
+        let g = get_group("telegram");
+        ai_rules.extend(vec![
+            format!("DOMAIN-SUFFIX,telegram.org,{g}"),
+            format!("DOMAIN-SUFFIX,t.me,{g}"),
+            format!("DOMAIN-SUFFIX,telegram.me,{g}"),
+            format!("GEOSITE,telegram,{g}"),
+        ]);
+    }
+
+    if is_site_enabled("grok") {
+        let g = get_group("grok");
+        ai_rules.extend(vec![
+            format!("DOMAIN-SUFFIX,x.ai,{g}"),
+            format!("DOMAIN-SUFFIX,grok.com,{g}"),
+        ]);
+    }
+
+    if is_site_enabled("copilot") {
+        let g = get_group("copilot");
+        ai_rules.extend(vec![
+            format!("DOMAIN-SUFFIX,githubcopilot.com,{g}"),
+            format!("DOMAIN-SUFFIX,copilot.microsoft.com,{g}"),
+        ]);
+    }
+
+    if is_site_enabled("cursor") {
+        let g = get_group("cursor");
+        ai_rules.extend(vec![
+            format!("DOMAIN-SUFFIX,cursor.com,{g}"),
+            format!("DOMAIN-SUFFIX,cursor.sh,{g}"),
+        ]);
+    }
+
+    if is_site_enabled("perplexity") {
+        let g = get_group("perplexity");
+        ai_rules.extend(vec![format!("DOMAIN-SUFFIX,perplexity.ai,{g}")]);
+    }
+
+    if is_site_enabled("deepseek") {
+        let g = get_group("deepseek");
+        ai_rules.extend(vec![format!("DOMAIN-SUFFIX,deepseek.com,{g}")]);
+    }
+
+    if is_site_enabled("midjourney") {
+        let g = get_group("midjourney");
+        ai_rules.extend(vec![format!("DOMAIN-SUFFIX,midjourney.com,{g}")]);
+    }
+
+    if is_site_enabled("poe") {
+        let g = get_group("poe");
+        ai_rules.extend(vec![format!("DOMAIN-SUFFIX,poe.com,{g}")]);
+    }
+
+    // IP purity test / utility endpoints (always route to AI_GROUP_NAME)
+    ai_rules.extend(vec![
+        format!("DOMAIN-SUFFIX,ippure.com,{AI_GROUP_NAME}"),
+        format!("DOMAIN-SUFFIX,123169.xyz,{AI_GROUP_NAME}"),
+        format!("DOMAIN-SUFFIX,icanhazip.com,{AI_GROUP_NAME}"),
+        format!("DOMAIN-SUFFIX,ipquery.io,{AI_GROUP_NAME}"),
+        format!("DOMAIN-SUFFIX,ipapi.co,{AI_GROUP_NAME}"),
+    ]);
+
     for custom in &ai_config.custom_rules {
         let clean = custom.trim();
         if !clean.is_empty() {
             let rule_str = if clean.contains(',') {
                 clean.to_string()
             } else {
-                format!("DOMAIN-SUFFIX,{clean},{AI_GROUP_NAME}")
+                let target_g = get_group(clean);
+                format!("DOMAIN-SUFFIX,{clean},{target_g}")
             };
             if !ai_rules.contains(&rule_str) {
                 ai_rules.push(rule_str);
@@ -271,7 +462,7 @@ mod tests {
 
         let enhanced = enhance_ai_group(config).await;
 
-        // 1. Verify proxy-groups contains AI分组
+        // 1. Verify proxy-groups contains AI分组 and AI测试组
         let groups = enhanced
             .get(&Value::from("proxy-groups"))
             .unwrap()
@@ -282,10 +473,24 @@ mod tests {
             .find(|g| g.get("name").and_then(Value::as_str) == Some("AI分组"));
         assert!(ai_group.is_some());
 
-        // 2. Verify rules has AI rules prepended
+        let ai_test_group = groups
+            .iter()
+            .find(|g| g.get("name").and_then(Value::as_str) == Some("AI测试组"));
+        assert!(ai_test_group.is_some());
+
+        // 2. Verify listeners contains ai-test-mixed
+        let listeners = enhanced.get(&Value::from("listeners")).unwrap().as_sequence().unwrap();
+        assert!(
+            listeners
+                .iter()
+                .any(|l| l.get("name").and_then(Value::as_str) == Some("ai-test-mixed"))
+        );
+
+        // 3. Verify rules has AI rules and IN-PORT rule prepended
         let rules = enhanced.get(&Value::from("rules")).unwrap().as_sequence().unwrap();
         assert!(rules.len() > 1);
         assert_eq!(rules.last().unwrap().as_str().unwrap(), "MATCH,DIRECT");
+        assert!(rules.iter().any(|r| r.as_str() == Some("IN-PORT,7899,AI测试组")));
         assert!(
             rules
                 .iter()

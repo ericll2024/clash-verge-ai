@@ -215,11 +215,15 @@ export const useRenderList = (
     if (!proxyView) return []
     if (isChainMode)
       return selectedGroup ? [selectedGroup] : [CHAIN_DELAY_GROUP]
-    return mode === 'rule' || mode === 'script'
-      ? proxyView.groups.map(({ name }) => name)
-      : proxyView.global
-        ? [proxyView.global.name]
-        : []
+    return (
+      mode === 'rule' || mode === 'script'
+        ? proxyView.groups
+        : proxyView.global
+          ? [proxyView.global]
+          : []
+    )
+      .filter((g) => !g.hidden && g.name !== 'AI测试组')
+      .map(({ name }) => name)
   }, [isChainMode, mode, proxyView, selectedGroup])
   const groupDelays = useGroupsDelays(renderedGroupNames)
 
@@ -249,7 +253,10 @@ export const useRenderList = (
     if (isChainMode) {
       const selected =
         mode === 'rule'
-          ? proxyView.groups.find(({ name }) => name === selectedGroup)
+          ? proxyView.groups.find(
+              ({ name, hidden }) =>
+                name === selectedGroup && name !== 'AI测试组' && !hidden,
+            )
           : undefined
       const group = selected ?? virtualGroup([])
       const occurrences = filterSort(
@@ -279,11 +286,13 @@ export const useRenderList = (
     }
 
     const useRule = mode === 'rule' || mode === 'script'
-    const renderGroups = useRule
-      ? proxyView.groups
-      : proxyView.global === null
-        ? []
-        : [proxyView.global]
+    const renderGroups = (
+      useRule
+        ? proxyView.groups
+        : proxyView.global === null
+          ? []
+          : [proxyView.global]
+    ).filter((g) => !g.hidden && g.name !== 'AI测试组')
     const cache = groupCacheRef.current
     let anyChanged = false
 

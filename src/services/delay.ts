@@ -117,7 +117,7 @@ class DelayManager {
     })
   }
 
-  private queueGroupNotification(group: string) {
+  queueGroupNotification(group: string) {
     if ((this.activeBatches.get(group) ?? 0) > 0) return
     // Invalidate the set wrapper while retaining unaffected per-group identities.
     this.groupSnapshots.delete(group)
@@ -223,7 +223,10 @@ class DelayManager {
 
   getDelayUpdate(name: string, group: string) {
     const key = hashKey(name, group)
-    const entry = this.cache.get(key)
+    let entry = this.cache.get(key)
+    if (!entry && group) {
+      entry = this.cache.get(hashKey(name, ''))
+    }
     if (!entry) return undefined
 
     if (Date.now() - entry.updatedAt > CACHE_TTL) {

@@ -1,5 +1,6 @@
 import { CheckCircleOutlineRounded } from '@mui/icons-material'
 import { alpha, Box, ListItemButton, styled, Typography } from '@mui/material'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { BaseLoading } from '@/components/base'
@@ -12,6 +13,7 @@ import {
 } from '@/types/proxy-view'
 
 import { AIGroupNodeSubInfo } from './ai-group'
+import { ProxyContextMenu } from './proxy-context-menu'
 
 interface Props {
   group: ProxyGroupView
@@ -38,12 +40,25 @@ export const ProxyItemMini = (props: Props) => {
     group.name,
   )
 
+  const [contextMenuPos, setContextMenuPos] = useState<{
+    top: number
+    left: number
+  } | null>(null)
+
+  const handleContextMenu = (e: React.MouseEvent) => {
+    if (unresolved) return
+    e.preventDefault()
+    e.stopPropagation()
+    setContextMenuPos({ top: e.clientY, left: e.clientX })
+  }
+
   return (
     <ListItemButton
       dense
       disabled={unresolved}
       selected={!unresolved && selected}
       onClick={unresolved ? undefined : () => onClick?.(member)}
+      onContextMenu={handleContextMenu}
       sx={[
         {
           minHeight: 76,
@@ -237,6 +252,14 @@ export const ProxyItemMini = (props: Props) => {
           📌
         </span>
       )}
+
+      <ProxyContextMenu
+        nodeName={name}
+        open={Boolean(contextMenuPos)}
+        position={contextMenuPos ?? undefined}
+        onClose={() => setContextMenuPos(null)}
+        onDelay={onDelay}
+      />
     </ListItemButton>
   )
 }

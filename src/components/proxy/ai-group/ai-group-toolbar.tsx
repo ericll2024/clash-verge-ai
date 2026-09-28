@@ -5,6 +5,7 @@ import {
   LanguageRounded,
   OpenInFullRounded,
   PictureInPictureAltRounded,
+  PlaylistAddCheckRounded,
   PlayArrowRounded,
   SecurityRounded,
   StopRounded,
@@ -41,15 +42,21 @@ import {
   type IpPureInfo,
 } from '@/services/ai-group-service'
 import { enhanceProfiles } from '@/services/cmds'
+import delayManager from '@/services/delay'
 import { showNotice } from '@/services/notice-service'
+import { revalidateQuery } from '@/services/query-client'
 import type { ProxyGroupView, ResolvedProxyMember } from '@/types/proxy-view'
 
+import { AiManualNodesDialog } from './ai-manual-dialog'
 import {
+  formatCountryDisplay,
+  isRealProxyNode,
   loadCustomSitesFromStorage,
   loadSelectedSitesFromStorage,
   PRESET_AI_SITES,
   saveCustomSitesToStorage,
   saveSelectedSitesToStorage,
+  testNodeLatency,
   type AISiteOption,
 } from './ai-sites-data'
 import { AiSitesDialog } from './ai-sites-dialog'
@@ -65,93 +72,8 @@ interface TestItemState {
   status: 'pending' | 'testing' | 'done' | 'failed'
   aiResult?: AiUnlockResult
   ippureResult?: IpPureInfo
-}
-
-// 严格过滤非真实代理节点的伪节点、公告、规则以及策略组
-const INVALID_NODE_TYPES = new Set([
-  'compatible',
-  'direct',
-  'reject',
-  'pass',
-  'dns',
-  'unknown',
-])
-
-const NOTICE_KEYWORDS = [
-  '更新订阅',
-  '激活订阅',
-  '官网',
-  '托管',
-  '转换',
-  '剩余流量',
-  '到期',
-  '重置',
-  '群',
-  'tg',
-  'telegram',
-  '公告',
-  '通知',
-  '提示',
-  '套餐',
-  '续费',
-  '流量',
-  '客服',
-  '说明',
-  '规则',
-  'expire',
-  'traffic',
-  'reset',
-  'notice',
-  'announcement',
-  'compatible',
-  'http://',
-  'https://',
-  'www.',
-]
-
-const isRealProxyNode = (
-  name: string,
-  type?: string,
-  groupNames?: Set<string>,
-): boolean => {
-  if (!name || typeof name !== 'string') return false
-  const trimmed = name.trim()
-  if (!trimmed) return false
-
-  // 1. 排除系统保留与基础组
-  const upper = trimmed.toUpperCase()
-  if (
-    upper === 'DIRECT' ||
-    upper === 'REJECT' ||
-    upper === 'GLOBAL' ||
-    upper === 'AI分组' ||
-    upper === 'COMPATIBLE'
-  ) {
-    return false
-  }
-
-  // 2. 排除策略组名称（避免把策略组当作代理节点）
-  if (groupNames && groupNames.has(trimmed)) {
-    return false
-  }
-
-  // 3. 排除非代理类型（如 Compatible, Direct, Reject 等）
-  if (type) {
-    const lowerType = type.trim().toLowerCase()
-    if (INVALID_NODE_TYPES.has(lowerType)) {
-      return false
-    }
-  }
-
-  // 4. 排除机场公告、订阅说明等伪节点
-  const lowerName = trimmed.toLowerCase()
-  for (const kw of NOTICE_KEYWORDS) {
-    if (lowerName.includes(kw)) {
-      return false
-    }
-  }
-
-  return true
+  delay?: number
+  isTimeout?: boolean
 }
 
 export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
@@ -169,6 +91,7 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
 
   // 弹窗选择/管理与自定义 AI 网站
   const [openSitesDialog, setOpenSitesDialog] = useState(false)
+  const [openManualDialog, setOpenManualDialog] = useState(false)
   const [customSites, setCustomSites] = useState<AISiteOption[]>(
     loadCustomSitesFromStorage,
   )
@@ -222,7 +145,10 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
     // 3. 否则从所有分组收集真实节点名称
     if (proxyView?.groups) {
       const groupNodes = proxyView.groups
-        .filter((g) => g.name !== 'AI分组' && g.name !== 'GLOBAL')
+        .filter(
+          (g) =>
+            g.name !== 'AI分组' && g.name !== 'GLOBAL' && g.name !== 'AI测试组',
+        )
         .flatMap((g) => g.members.map((m) => m.name))
         .filter((n) => isRealProxyNode(n, undefined, groupNames))
       const unique = Array.from(new Set(groupNodes))
@@ -306,11 +232,14 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
     for (let i = 0; i < updatedList.length; i++) {
       if (abortControllerRef.current) break
 
+      const currentItem = updatedList[i]
+      if (!currentItem) continue
+
       setCurrentIndex(i)
-      updatedList[i].status = 'testing'
+      currentItem.status = 'testing'
       setTestList([...updatedList])
 
-      const nodeName = updatedList[i].nodeName
+      const nodeName = currentItem.nodeName
 
       try {
         if (modalMode === 'ai') {
@@ -323,26 +252,49 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
             nodeName,
             targets,
           )
-          updatedList[i].aiResult = aiRes
+          currentItem.aiResult = aiRes
 
-          // 2. 只有所选网站【全部通过】的节点，才去 ippure 一起测试纯净度！
+          // 2. 只有所选网站【全部通过】的节点，才测试延迟与 IP 纯净度
           if (aiRes.qualified) {
-            try {
-              const ipRes = await aiGroupService.checkNodeIpPure(nodeName)
-              updatedList[i].ippureResult = ipRes
-            } catch (ipErr) {
-              console.error(`IPPure 测分失败 ${nodeName}:`, ipErr)
+            // 用户硬性要求：每次加入后，也要测试下延迟速度如何，如果是timeout就不要加入
+            const delay = await testNodeLatency(nodeName)
+            currentItem.delay = delay
+            if (delay <= 0) {
+              currentItem.isTimeout = true
+              if (currentItem.aiResult) {
+                currentItem.aiResult.statusText = '全部通过(延迟超时)'
+                currentItem.aiResult.qualified = false
+              }
+            } else {
+              currentItem.isTimeout = false
+              delayManager.setDelay(nodeName, 'AI分组', delay)
+              delayManager.setDelay(nodeName, '', delay)
+              aiGroupService.setNodeDelay(nodeName, delay)
+              try {
+                const ipRes = await aiGroupService.checkNodeIpPure(nodeName)
+                currentItem.ippureResult = ipRes
+              } catch (ipErr) {
+                console.error(`IPPure 测分失败 ${nodeName}:`, ipErr)
+              }
             }
           }
-          updatedList[i].status = 'done'
+          currentItem.status = 'done'
         } else {
+          const delay = await testNodeLatency(nodeName)
+          currentItem.delay = delay
+          currentItem.isTimeout = delay <= 0
+          if (delay > 0) {
+            delayManager.setDelay(nodeName, 'AI分组', delay)
+            delayManager.setDelay(nodeName, '', delay)
+            aiGroupService.setNodeDelay(nodeName, delay)
+          }
           const ipRes = await aiGroupService.checkNodeIpPure(nodeName)
-          updatedList[i].ippureResult = ipRes
-          updatedList[i].status = 'done'
+          currentItem.ippureResult = ipRes
+          currentItem.status = 'done'
         }
       } catch (err) {
         console.error(`测试节点 ${nodeName} 失败:`, err)
-        updatedList[i].status = 'failed'
+        currentItem.status = 'failed'
       }
 
       setTestList([...updatedList])
@@ -352,31 +304,88 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
 
     setIsRunning(false)
 
-    // 如果是 AI 测试完成，只有【全部通过】的节点才自动加入 AI 分组
+    // 如果是 AI 测试完成，只有【全部通过且未超时】的节点才自动加入 AI 分组
     if (modalMode === 'ai' && !abortControllerRef.current) {
-      const qualified = updatedList
-        .filter((item) => item.aiResult?.qualified)
-        .map((item) => item.nodeName)
+      const qualifiedItems = updatedList.filter(
+        (item) =>
+          item.aiResult?.qualified && !item.isTimeout && (item.delay || 0) > 0,
+      )
+      const qualified = qualifiedItems.map((item) => item.nodeName)
 
       if (qualified.length > 0) {
         try {
           const customDomains = customSites.map((s) => s.domain).filter(Boolean)
-          await aiGroupService.saveAiNodes(qualified, customDomains)
+          const manualNodes = aiGroupService.getManualNodes()
+          const finalQualified = Array.from(
+            new Set([...manualNodes, ...qualified]),
+          )
+          await aiGroupService.saveAiNodes(finalQualified, customDomains)
           await enhanceProfiles()
+
+          // 依据 3 种优选策略选择目标节点
+          const previousNode = aiGroup?.now
+          const autoRefreshCfg = aiGroupService.getAutoRefreshConfig()
+          const strategy = autoRefreshCfg.strategy || 'keep_previous'
+          let targetNode = qualified[0]
+          let strategyDesc = ''
+
+          if (strategy === 'keep_previous') {
+            // 选项1：保持上一次
+            if (previousNode && qualified.includes(previousNode)) {
+              targetNode = previousNode
+              strategyDesc = `保持当前节点：${targetNode}`
+            } else {
+              const sorted = [...qualifiedItems].sort(
+                (a, b) => (a.delay || 9999) - (b.delay || 9999),
+              )
+              targetNode = sorted[0].nodeName
+              strategyDesc = `原节点不可用/超时，已切换至最快节点：${targetNode} (${sorted[0].delay}ms)`
+            }
+          } else if (strategy === 'ip_pure') {
+            // 选项2：IP纯净优先（纯净度降序，并列按延迟升序）
+            const sorted = [...qualifiedItems].sort((a, b) => {
+              const pureA = a.ippureResult?.pureScore ?? 0
+              const pureB = b.ippureResult?.pureScore ?? 0
+              if (pureB !== pureA) return pureB - pureA
+              return (a.delay || 9999) - (b.delay || 9999)
+            })
+            targetNode = sorted[0].nodeName
+            strategyDesc = `IP纯净优先：${targetNode} (纯净度 ${sorted[0].ippureResult?.pureScore ?? 0}%, 延迟 ${sorted[0].delay}ms)`
+          } else {
+            // 选项3：延迟第一（延迟升序）
+            const sorted = [...qualifiedItems].sort(
+              (a, b) => (a.delay || 9999) - (b.delay || 9999),
+            )
+            targetNode = sorted[0].nodeName
+            strategyDesc = `延迟第一：${targetNode} (${sorted[0].delay}ms)`
+          }
+
           try {
-            await selectNodeForGroup('AI分组', qualified[0])
+            await selectNodeForGroup('AI分组', targetNode)
           } catch (selErr) {
             console.warn('自动切换 AI 分组选中节点失败:', selErr)
           }
+
+          const delayMap: Record<string, number> = {}
+          qualifiedItems.forEach((item) => {
+            if (item.delay && item.delay > 0) {
+              delayMap[item.nodeName] = item.delay
+            }
+          })
+          aiGroupService.saveNodeDelays(delayMap)
+          delayManager.queueGroupNotification('AI分组')
+
+          await revalidateQuery(['getProxyView'])
           onRefresh?.()
+
           showNotice.success(
-            `测试完成！已自动将全部通过的 ${qualified.length} 个节点加入 AI 分组`,
+            `测试完成！已将 ${qualified.length} 个非超时合格节点覆盖更新至 AI 分组（${strategyDesc}）`,
           )
         } catch (e) {
           console.error('自动同步 AI 节点失败:', e)
         }
       } else {
-        showNotice.info('测试完成，未发现全部通过所选 AI 网站的节点')
+        showNotice.info('测试完成，未发现全部通过且未超时的节点')
       }
     }
   }
@@ -395,29 +404,80 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
     }
   }
 
-  // 手动应用已选/合格节点到 AI 分组（只有全部通过才可以加入）
+  // 手动应用已选/合格节点到 AI 分组（覆盖更新，只有非超时合格节点才可以加入）
   const handleApplyQualified = async () => {
-    const qualified = testList
-      .filter((item) => item.aiResult?.qualified)
-      .map((item) => item.nodeName)
+    const qualifiedItems = testList.filter(
+      (item) =>
+        item.aiResult?.qualified && !item.isTimeout && (item.delay || 0) > 0,
+    )
+    const qualified = qualifiedItems.map((item) => item.nodeName)
 
     if (qualified.length === 0) {
-      showNotice.error('当前无全部通过的节点可加入')
+      showNotice.error('当前无可用的非超时合格节点可覆盖更新')
       return
     }
 
     try {
       const customDomains = customSites.map((s) => s.domain).filter(Boolean)
-      await aiGroupService.saveAiNodes(qualified, customDomains)
+      const manualNodes = aiGroupService.getManualNodes()
+      const finalQualified = Array.from(new Set([...manualNodes, ...qualified]))
+      await aiGroupService.saveAiNodes(finalQualified, customDomains)
       await enhanceProfiles()
+
+      const previousNode = aiGroup?.now
+      const autoRefreshCfg = aiGroupService.getAutoRefreshConfig()
+      const strategy = autoRefreshCfg.strategy || 'keep_previous'
+      let targetNode = qualified[0]
+      let strategyDesc = ''
+
+      if (strategy === 'keep_previous') {
+        if (previousNode && qualified.includes(previousNode)) {
+          targetNode = previousNode
+          strategyDesc = `保持当前节点：${targetNode}`
+        } else {
+          const sorted = [...qualifiedItems].sort(
+            (a, b) => (a.delay || 9999) - (b.delay || 9999),
+          )
+          targetNode = sorted[0].nodeName
+          strategyDesc = `原节点不可用/超时，已切换至最快节点：${targetNode} (${sorted[0].delay}ms)`
+        }
+      } else if (strategy === 'ip_pure') {
+        const sorted = [...qualifiedItems].sort((a, b) => {
+          const pureA = a.ippureResult?.pureScore ?? 0
+          const pureB = b.ippureResult?.pureScore ?? 0
+          if (pureB !== pureA) return pureB - pureA
+          return (a.delay || 9999) - (b.delay || 9999)
+        })
+        targetNode = sorted[0].nodeName
+        strategyDesc = `IP纯净优先：${targetNode} (纯净度 ${sorted[0].ippureResult?.pureScore ?? 0}%, 延迟 ${sorted[0].delay}ms)`
+      } else {
+        const sorted = [...qualifiedItems].sort(
+          (a, b) => (a.delay || 9999) - (b.delay || 9999),
+        )
+        targetNode = sorted[0].nodeName
+        strategyDesc = `延迟第一：${targetNode} (${sorted[0].delay}ms)`
+      }
+
       try {
-        await selectNodeForGroup('AI分组', qualified[0])
+        await selectNodeForGroup('AI分组', targetNode)
       } catch (selErr) {
         console.warn('切换 AI 分组选中节点失败:', selErr)
       }
+
+      const delayMap: Record<string, number> = {}
+      qualifiedItems.forEach((item) => {
+        if (item.delay && item.delay > 0) {
+          delayMap[item.nodeName] = item.delay
+        }
+      })
+      aiGroupService.saveNodeDelays(delayMap)
+      delayManager.queueGroupNotification('AI分组')
+
+      await revalidateQuery(['getProxyView'])
       onRefresh?.()
+
       showNotice.success(
-        `已将全部通过的 ${qualified.length} 个节点加入 AI 分组`,
+        `已将 ${qualified.length} 个非超时合格节点覆盖更新至 AI 分组（${strategyDesc}）`,
       )
       setOpenModal(false)
     } catch (err: any) {
@@ -429,13 +489,16 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
     (item) => item.status === 'done' || item.status === 'failed',
   ).length
   const allPassedCount = testList.filter(
-    (item) => item.aiResult?.qualified,
+    (item) =>
+      item.aiResult?.qualified && !item.isTimeout && (item.delay || 0) > 0,
   ).length
+  const timeoutCount = testList.filter((item) => item.isTimeout).length
   const partialCount = testList.filter(
     (item) => item.aiResult?.statusText === '部分通过',
   ).length
   const allFailedCount = testList.filter(
-    (item) => item.aiResult?.statusText === '全部不通过',
+    (item) =>
+      item.aiResult?.statusText === '全部不通过' || item.status === 'failed',
   ).length
   const progressPercent =
     testList.length > 0 ? (completedCount / testList.length) * 100 : 0
@@ -515,6 +578,28 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
         >
           测 IPPure
         </Button>
+
+        <Button
+          size="small"
+          variant="outlined"
+          color="primary"
+          onClick={(e) => {
+            e.stopPropagation()
+            setOpenManualDialog(true)
+          }}
+          startIcon={<PlaylistAddCheckRounded fontSize="small" />}
+          sx={{
+            fontSize: '12px',
+            textTransform: 'none',
+            px: 1.25,
+            py: 0.25,
+            height: '28px',
+            fontWeight: 500,
+            borderRadius: 1.5,
+          }}
+        >
+          手动加节点
+        </Button>
       </Stack>
 
       <Dialog
@@ -591,7 +676,7 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
               测试节点对所选常用 AI 编程网站的解锁支持。
               <b>
                 只有所选网站「全部通过」的节点，才会一起测试 IPPure
-                风险评级并加入【AI分组】
+                风险评级并覆盖更新到【AI分组】
               </b>
               。
             </Alert>
@@ -706,13 +791,21 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                 检测进度: {completedCount} / {testList.length}
               </Typography>
               {modalMode === 'ai' && (
-                <Box sx={{ display: 'flex', gap: 1.5 }}>
+                <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
                   <Typography
                     variant="caption"
                     sx={{ fontWeight: 600, color: 'success.main' }}
                   >
                     全部通过: {allPassedCount}
                   </Typography>
+                  {timeoutCount > 0 && (
+                    <Typography
+                      variant="caption"
+                      sx={{ fontWeight: 600, color: 'error.main' }}
+                    >
+                      延迟超时: {timeoutCount}
+                    </Typography>
+                  )}
                   <Typography
                     variant="caption"
                     sx={{ fontWeight: 600, color: 'warning.main' }}
@@ -765,12 +858,42 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                 >
                   <ListItemText
                     primary={
-                      <Typography
-                        variant="body2"
-                        sx={{ fontWeight: 500, fontSize: '13px' }}
+                      <Box
+                        sx={{ display: 'flex', alignItems: 'center', gap: 1 }}
                       >
-                        {item.nodeName}
-                      </Typography>
+                        <Typography
+                          variant="body2"
+                          sx={{ fontWeight: 500, fontSize: '13px' }}
+                        >
+                          {item.nodeName}
+                        </Typography>
+                        {item.delay !== undefined && (
+                          <Chip
+                            size="small"
+                            variant="outlined"
+                            label={item.isTimeout ? '超时' : `${item.delay}ms`}
+                            sx={{
+                              height: 18,
+                              fontSize: '10px',
+                              fontWeight: 600,
+                              borderColor: item.isTimeout
+                                ? 'error.main'
+                                : item.delay < 300
+                                  ? 'success.main'
+                                  : item.delay < 800
+                                    ? 'warning.main'
+                                    : 'text.disabled',
+                              color: item.isTimeout
+                                ? 'error.main'
+                                : item.delay < 300
+                                  ? 'success.main'
+                                  : item.delay < 800
+                                    ? 'warning.main'
+                                    : 'text.secondary',
+                            }}
+                          />
+                        )}
+                      </Box>
                     }
                     secondary={
                       modalMode === 'ai' ? (
@@ -832,7 +955,17 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                                 </>
                               )}
                             </Box>
-                            {item.aiResult.qualified && item.ippureResult ? (
+                            {item.isTimeout ? (
+                              <Box
+                                sx={{
+                                  mt: 0.5,
+                                  color: 'error.main',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                ⚠️ 节点延迟测速超时，绝不加入 AI分组
+                              </Box>
+                            ) : item.aiResult.qualified && item.ippureResult ? (
                               <Box
                                 sx={{
                                   display: 'flex',
@@ -850,7 +983,20 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                                   {rating.text}
                                 </span>
                                 <span>
-                                  出口 IP: {item.ippureResult.ip || '-'}
+                                  出口 IP:{' '}
+                                  {formatCountryDisplay(
+                                    item.ippureResult.countryCode,
+                                    item.ippureResult.country,
+                                  ) ||
+                                    item.ippureResult.ip ||
+                                    '-'}
+                                  {item.ippureResult.ip &&
+                                  formatCountryDisplay(
+                                    item.ippureResult.countryCode,
+                                    item.ippureResult.country,
+                                  )
+                                    ? ` (${item.ippureResult.ip})`
+                                    : ''}
                                 </span>
                                 {item.ippureResult.isResidential && (
                                   <span style={{ color: '#4caf50' }}>
@@ -861,35 +1007,58 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                             ) : null}
                           </Box>
                         ) : null
-                      ) : item.ippureResult ? (
-                        <Box
-                          sx={{
-                            display: 'flex',
-                            gap: 1,
-                            mt: 0.25,
-                            fontSize: '11px',
-                          }}
-                        >
-                          <span
-                            style={{
-                              color: rating.color,
-                              fontWeight: 600,
-                            }}
-                          >
-                            {rating.text}
-                          </span>
-                          <span>出口 IP: {item.ippureResult.ip}</span>
-                          {item.ippureResult.isResidential && (
-                            <span style={{ color: '#4caf50' }}>
-                              原生住宅 IP
-                            </span>
+                      ) : (
+                        <Box sx={{ mt: 0.25, fontSize: '11px' }}>
+                          {item.ippureResult && (
+                            <Box
+                              sx={{
+                                display: 'flex',
+                                gap: 1,
+                                alignItems: 'center',
+                              }}
+                            >
+                              <span
+                                style={{
+                                  color: rating.color,
+                                  fontWeight: 600,
+                                }}
+                              >
+                                {rating.text}
+                              </span>
+                              <span>
+                                出口 IP:{' '}
+                                {formatCountryDisplay(
+                                  item.ippureResult.countryCode,
+                                  item.ippureResult.country,
+                                ) ||
+                                  item.ippureResult.ip ||
+                                  '-'}
+                                {item.ippureResult.ip &&
+                                formatCountryDisplay(
+                                  item.ippureResult.countryCode,
+                                  item.ippureResult.country,
+                                )
+                                  ? ` (${item.ippureResult.ip})`
+                                  : ''}
+                              </span>
+                              {item.ippureResult.isResidential && (
+                                <span style={{ color: '#4caf50' }}>
+                                  原生住宅 IP
+                                </span>
+                              )}
+                            </Box>
+                          )}
+                          {item.isTimeout && (
+                            <Box sx={{ mt: 0.5, color: 'error.main' }}>
+                              ⚠️ 节点延迟测速超时
+                            </Box>
                           )}
                         </Box>
-                      ) : null
+                      )
                     }
                   />
 
-                  {/* 状态徽章：显示 全部通过 / 部分通过 / 全部不通过 */}
+                  {/* 状态徽章：显示 全部通过 / 超时未通过 / 部分通过 / 全部不通过 */}
                   {item.status === 'testing' && (
                     <CircularProgress size={16} thickness={5} sx={{ mr: 1 }} />
                   )}
@@ -897,39 +1066,49 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                     <Chip
                       size="small"
                       label={
-                        item.aiResult?.statusText ||
-                        (item.aiResult?.qualified ? '全部通过' : '全部不通过')
+                        item.isTimeout
+                          ? '超时未通过'
+                          : item.aiResult?.statusText ||
+                            (item.aiResult?.qualified
+                              ? '全部通过'
+                              : '全部不通过')
                       }
                       sx={{
                         height: 22,
                         fontSize: '11px',
                         fontWeight: 600,
                         bgcolor:
-                          item.aiResult?.statusText === '全部通过' ||
-                          (!item.aiResult?.statusText &&
-                            item.aiResult?.qualified)
+                          !item.isTimeout &&
+                          (item.aiResult?.statusText === '全部通过' ||
+                            (!item.aiResult?.statusText &&
+                              item.aiResult?.qualified))
                             ? 'rgba(46, 125, 50, 0.15)'
-                            : item.aiResult?.statusText === '部分通过'
-                              ? 'rgba(237, 108, 2, 0.15)'
-                              : 'rgba(211, 47, 47, 0.15)',
+                            : item.isTimeout ||
+                                item.aiResult?.statusText === '全部不通过'
+                              ? 'rgba(211, 47, 47, 0.15)'
+                              : 'rgba(237, 108, 2, 0.15)',
                         color:
-                          item.aiResult?.statusText === '全部通过' ||
-                          (!item.aiResult?.statusText &&
-                            item.aiResult?.qualified)
+                          !item.isTimeout &&
+                          (item.aiResult?.statusText === '全部通过' ||
+                            (!item.aiResult?.statusText &&
+                              item.aiResult?.qualified))
                             ? '#2e7d32'
-                            : item.aiResult?.statusText === '部分通过'
-                              ? '#ed6c02'
-                              : '#d32f2f',
+                            : item.isTimeout ||
+                                item.aiResult?.statusText === '全部不通过'
+                              ? '#d32f2f'
+                              : '#ed6c02',
                         border: `1px solid ${
-                          item.aiResult?.statusText === '全部通过' ||
+                          !item.isTimeout &&
                           (
-                            !item.aiResult?.statusText &&
-                              item.aiResult?.qualified
+                            item.aiResult?.statusText === '全部通过' ||
+                              (!item.aiResult?.statusText &&
+                                item.aiResult?.qualified)
                           )
                             ? alpha('#2e7d32', 0.4)
-                            : item.aiResult?.statusText === '部分通过'
-                              ? alpha('#ed6c02', 0.4)
-                              : alpha('#d32f2f', 0.4)
+                            : item.isTimeout ||
+                                item.aiResult?.statusText === '全部不通过'
+                              ? alpha('#d32f2f', 0.4)
+                              : alpha('#ed6c02', 0.4)
                         }`,
                       }}
                     />
@@ -937,14 +1116,16 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                   {item.status === 'done' && modalMode === 'ippure' && (
                     <Chip
                       size="small"
-                      label={rating.text}
+                      label={item.isTimeout ? '超时' : rating.text}
                       sx={{
                         height: 22,
                         fontSize: '11px',
                         fontWeight: 600,
-                        bgcolor: rating.bgColor,
-                        color: rating.color,
-                        border: `1px solid ${alpha(rating.color, 0.3)}`,
+                        bgcolor: item.isTimeout
+                          ? 'rgba(211, 47, 47, 0.15)'
+                          : rating.bgColor,
+                        color: item.isTimeout ? '#d32f2f' : rating.color,
+                        border: `1px solid ${alpha(item.isTimeout ? '#d32f2f' : rating.color, 0.3)}`,
                       }}
                     />
                   )}
@@ -1019,9 +1200,13 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                   e.stopPropagation()
                   handleApplyQualified()
                 }}
-                sx={{ textTransform: 'none', fontSize: '12px' }}
+                sx={{
+                  textTransform: 'none',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                }}
               >
-                将全部通过的节点加入 AI分组 ({allPassedCount})
+                覆盖更新到 AI分组 ({allPassedCount})
               </Button>
             )}
           </Box>
@@ -1216,7 +1401,11 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
             }}
           />
 
-          <Stack direction="row" spacing={0.75} sx={{ mb: 1 }}>
+          <Stack
+            direction="row"
+            spacing={0.75}
+            sx={{ mb: 1, flexWrap: 'wrap', gap: 0.5 }}
+          >
             <Chip
               size="small"
               label={`全部通过: ${allPassedCount}`}
@@ -1228,6 +1417,19 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                 color: '#2e7d32',
               }}
             />
+            {timeoutCount > 0 && (
+              <Chip
+                size="small"
+                label={`超时: ${timeoutCount}`}
+                sx={{
+                  height: 20,
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  bgcolor: 'rgba(211, 47, 47, 0.15)',
+                  color: '#d32f2f',
+                }}
+              />
+            )}
             <Chip
               size="small"
               label={`部分通过: ${partialCount}`}
@@ -1280,7 +1482,7 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
                 variant="caption"
                 sx={{ fontWeight: 700, fontSize: '11.5px' }}
               >
-                已自动将全部通过的 {allPassedCount} 个节点加入 AI分组
+                已自动将全部通过的 {allPassedCount} 个节点覆盖更新至 AI分组
               </Typography>
             </Box>
           ) : (
@@ -1324,6 +1526,16 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
         onChangeCustomSites={(newCustom) => {
           setCustomSites(newCustom)
           saveCustomSitesToStorage(newCustom)
+        }}
+      />
+
+      <AiManualNodesDialog
+        open={openManualDialog}
+        onClose={() => setOpenManualDialog(false)}
+        allCandidateNodes={getCandidateNodes()}
+        onSuccess={() => {
+          void revalidateQuery(['getProxyView'])
+          onRefresh?.()
         }}
       />
     </>

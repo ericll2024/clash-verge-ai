@@ -45,7 +45,7 @@ const ProxyPage = () => {
   )
 
   const { clashConfig } = useClashConfigData()
-  const { refreshClashConfig } = useAppRefreshers()
+  const { refreshClashConfig, refreshProxy } = useAppRefreshers()
 
   const updateChainConfigData = useCallback((value: string | null) => {
     dispatchChainConfigData(value)
@@ -157,7 +157,7 @@ const ProxyPage = () => {
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <ProviderButton />
 
-          <AIGroupToolbar />
+          <AIGroupToolbar onRefresh={refreshProxy} />
 
           <ButtonGroup size="small">
             {MODES.map((mode) => (

@@ -94,7 +94,7 @@ export const ProxyGroupTools = memo(function ProxyGroupTools(props: Props) {
         alignItems: 'center',
         gap: 0.5,
         height: 36,
-        flex: 1,
+        flex: textState ? '1 1 auto' : '0 0 auto',
         ml: 2,
         ...sx,
       }}

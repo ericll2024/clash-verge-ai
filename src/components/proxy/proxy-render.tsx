@@ -179,8 +179,6 @@ export const ProxyRender = memo(function ProxyRender(props: RenderProps) {
                   flex: '1 1 auto',
                   minWidth: 0,
                 }}
-                onClick={(e) => e.stopPropagation()}
-                onMouseDown={(e) => e.stopPropagation()}
               >
                 <ProxyGroupTools
                   url={group.testUrl}

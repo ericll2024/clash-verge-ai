@@ -11,6 +11,8 @@ import { useEffect, useState } from 'react'
 
 import { aiGroupService, type IpPureInfo } from '@/services/ai-group-service'
 
+import { formatCountryDisplay } from './ai-sites-data'
+
 interface BadgeProps {
   nodeName: string
   groupName: string
@@ -243,16 +245,37 @@ export const AIGroupNodeSubInfo = ({
   const [info, setInfo] = useState<IpPureInfo | undefined>(() =>
     isAIGroup ? aiGroupService.getCachedIpPure(nodeName) : undefined,
   )
+  const [cachedDelay, setCachedDelay] = useState<number | undefined>(() =>
+    isAIGroup ? aiGroupService.getCachedDelay(nodeName) : undefined,
+  )
+  const [isManual, setIsManual] = useState(() =>
+    isAIGroup ? aiGroupService.isManualNode(nodeName) : false,
+  )
 
   useEffect(() => {
     if (!isAIGroup) return
     const unsubscribe = aiGroupService.subscribe(() => {
       setInfo(aiGroupService.getCachedIpPure(nodeName))
+      setCachedDelay(aiGroupService.getCachedDelay(nodeName))
+      setIsManual(aiGroupService.isManualNode(nodeName))
     })
     return unsubscribe
   }, [nodeName, isAIGroup])
 
   if (!isAIGroup) return null
+
+  const countryDisplay = formatCountryDisplay(info?.countryCode, info?.country)
+  const exitText = countryDisplay || info?.ip || ''
+  const fullTooltip = [
+    isManual ? '【手动加入】绕过测试并受保护' : '',
+    countryDisplay
+      ? `出口归属: ${countryDisplay}${info?.city ? ` · ${info.city}` : ''}`
+      : '',
+    info?.ip ? `出口 IP: ${info.ip}` : '',
+    cachedDelay && cachedDelay > 0 ? `测试延迟: ${cachedDelay}ms` : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
 
   if (
     !info ||
@@ -269,8 +292,40 @@ export const AIGroupNodeSubInfo = ({
           fontSize: '11px',
         }}
       >
+        {isManual && (
+          <Box
+            sx={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              px: 0.6,
+              py: 0.1,
+              borderRadius: 0.5,
+              bgcolor: (theme) => alpha(theme.palette.secondary.main, 0.12),
+              color: 'secondary.main',
+              fontWeight: 600,
+              fontSize: '10px',
+              mr: 0.25,
+            }}
+          >
+            手动加入
+          </Box>
+        )}
         <SecurityRounded sx={{ fontSize: 12, opacity: 0.5 }} />
         <span>IPPure: 尚未检测</span>
+        {exitText && (
+          <Typography
+            variant="caption"
+            component="span"
+            title={fullTooltip}
+            sx={{
+              color: 'text.secondary',
+              fontSize: '10.5px',
+              ml: 0.5,
+            }}
+          >
+            出口 IP: {exitText}
+          </Typography>
+        )}
       </Box>
     )
   }
@@ -284,14 +339,31 @@ export const AIGroupNodeSubInfo = ({
         sx={{
           display: 'flex',
           alignItems: 'center',
-          gap: 0.5,
+          flexWrap: 'wrap',
+          gap: 0.6,
           mt: 0.35,
           fontSize: '11px',
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
+          lineHeight: 1.3,
         }}
       >
+        {isManual && (
+          <Box
+            sx={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              px: 0.5,
+              py: 0.1,
+              borderRadius: 0.5,
+              bgcolor: (theme) => alpha(theme.palette.secondary.main, 0.12),
+              color: 'secondary.main',
+              fontWeight: 600,
+              fontSize: '10px',
+              flexShrink: 0,
+            }}
+          >
+            手动
+          </Box>
+        )}
         <Box
           sx={{
             display: 'inline-flex',
@@ -303,6 +375,7 @@ export const AIGroupNodeSubInfo = ({
             color: rating.color,
             fontWeight: 600,
             fontSize: '10.5px',
+            flexShrink: 0,
           }}
         >
           {rating.text}
@@ -313,10 +386,28 @@ export const AIGroupNodeSubInfo = ({
               fontSize: '10px',
               fontWeight: 500,
               color: '#4caf50',
+              flexShrink: 0,
             }}
           >
             原生住宅
           </span>
+        )}
+        {exitText && (
+          <Typography
+            variant="caption"
+            component="span"
+            title={fullTooltip}
+            sx={{
+              color: 'text.secondary',
+              fontSize: '10.5px',
+              maxWidth: '100%',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            出口 IP: {exitText}
+          </Typography>
         )}
       </Box>
     )
@@ -333,6 +424,25 @@ export const AIGroupNodeSubInfo = ({
         fontSize: '12px',
       }}
     >
+      {isManual && (
+        <Box
+          sx={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            px: 0.6,
+            py: 0.15,
+            borderRadius: 0.75,
+            bgcolor: (theme) => alpha(theme.palette.secondary.main, 0.12),
+            border: (theme) =>
+              `1px solid ${alpha(theme.palette.secondary.main, 0.25)}`,
+            color: 'secondary.main',
+            fontWeight: 600,
+            fontSize: '11px',
+          }}
+        >
+          手动加入
+        </Box>
+      )}
       <Box
         sx={{
           display: 'inline-flex',
@@ -352,16 +462,17 @@ export const AIGroupNodeSubInfo = ({
         {rating.text}
       </Box>
 
-      {info.ip && (
+      {exitText && (
         <Typography
           variant="caption"
+          title={fullTooltip}
           sx={{
             color: 'text.secondary',
-            fontFamily: 'monospace',
             fontSize: '11px',
           }}
         >
-          出口 IP: {info.ip}
+          出口 IP:{' '}
+          {countryDisplay ? `${countryDisplay} (${info.ip || '-'})` : info.ip}
         </Typography>
       )}
 
