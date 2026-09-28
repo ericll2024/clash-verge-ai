@@ -105,11 +105,15 @@ pnpm dev:sidecar  # 强制无特权 Sidecar 模式
 
 ## 🔄 同步上游官方最新代码
 
-本项目保持与上游 `clash-verge-rev` 同步。当需要获取官方最新版本或补丁时，在项目根目录下直接执行：
+本项目保存在个人仓库 `origin`，官方仓库配置为 `upstream`。先提交并推送自己的功能分支，再获取官方更新；同步某个发布版本时，可在功能分支执行：
 
 ```bash
-./scripts/update-upstream.sh
+git fetch upstream --tags
+git switch feat/ai-group
+git merge v2.5.6
 ```
+
+后续版本将标签替换为对应版本。合并时检查冲突，保留 AI 分组实现，并采用官方的核心与依赖更新。
 
 ---
 
@@ -124,6 +128,10 @@ Clash Verge AI 构建在众多优秀开源项目之上，衷心感谢以下先�
 - [IPPure](https://ippure.com/)：提供专业的出口 IP 质量与欺诈度检测数据。
 
 ---
+
+## Privacy
+
+Clash Verge AI does not collect user data. Configuration and logs stay on your device. See [PRIVACY.md](./PRIVACY.md).
 
 ## 📄 许可证与合规 (License)
 

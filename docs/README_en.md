@@ -82,11 +82,15 @@ pnpm dev
 
 ## 🔄 Sync with Upstream
 
-To sync new commits and upstream security patches from `clash-verge-rev`:
+Keep your changes on your personal `origin` remote and fetch official updates from `upstream`. Commit and push your feature branch before merging a release tag:
 
 ```bash
-./scripts/update-upstream.sh
+git fetch upstream --tags
+git switch feat/ai-group
+git merge v2.5.6
 ```
+
+For later releases, substitute the corresponding tag. Resolve conflicts by keeping the AI-group implementation and applying upstream core and dependency changes.
 
 ---
 
@@ -100,6 +104,10 @@ Clash Verge AI stands on the shoulders of giants:
 - [IPPure](https://ippure.com/)
 
 ---
+
+## Privacy
+
+Clash Verge AI does not collect user data. Configuration and logs stay on your device. See the [Privacy Policy](../PRIVACY.md).
 
 ## 📄 License
 

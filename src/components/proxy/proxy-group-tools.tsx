@@ -1,7 +1,9 @@
+import AccessTimeRounded from '@mui/icons-material/AccessTimeRounded'
 import MyLocationRounded from '@mui/icons-material/MyLocationRounded'
 import NetworkCheckRounded from '@mui/icons-material/NetworkCheckRounded'
 import SearchOffRounded from '@mui/icons-material/SearchOffRounded'
 import SearchRounded from '@mui/icons-material/SearchRounded'
+import SortByAlphaRounded from '@mui/icons-material/SortByAlphaRounded'
 import SortRounded from '@mui/icons-material/SortRounded'
 import VisibilityOffRounded from '@mui/icons-material/VisibilityOffRounded'
 import VisibilityRounded from '@mui/icons-material/VisibilityRounded'
@@ -9,20 +11,23 @@ import WifiTetheringOffRounded from '@mui/icons-material/WifiTetheringOffRounded
 import WifiTetheringRounded from '@mui/icons-material/WifiTetheringRounded'
 import { Box, IconButton, type SxProps, TextField } from '@mui/material'
 import { useDebounceFn } from 'ahooks'
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 
 import { useVerge } from '@/hooks/use-verge'
 import delayManager from '@/services/delay'
+import { showNotice } from '@/services/notice-service'
+import { isValidUrl } from '@/utils/network'
 
 import { BaseSearchBox, type SearchState } from '../base'
 
-import { ProxySortDialog } from './proxy-sort-dialog'
+import type { ProxySortType } from './use-filter-sort'
 import type { HeadState } from './use-head-state'
 
 interface Props {
   sx?: SxProps
+  side?: 'left' | 'right'
   url?: string
   groupName: string
   headState: HeadState
@@ -34,6 +39,7 @@ interface Props {
 export const ProxyGroupTools = memo(function ProxyGroupTools(props: Props) {
   const {
     sx,
+    side = 'right',
     url,
     groupName,
     headState,
@@ -44,6 +50,7 @@ export const ProxyGroupTools = memo(function ProxyGroupTools(props: Props) {
 
   const {
     showType,
+    sortType,
     filterText,
     textState,
     testUrl,
@@ -60,7 +67,6 @@ export const ProxyGroupTools = memo(function ProxyGroupTools(props: Props) {
     'http://cp.cloudflare.com/generate_204'
 
   const inputRef = useRef<HTMLInputElement>(null)
-  const [sortAnchorEl, setSortAnchorEl] = useState<HTMLElement | null>(null)
 
   useEffect(() => {
     delayManager.setUrl(groupName, testUrl?.trim() || url || defaultLatencyUrl)
@@ -86,21 +92,8 @@ export const ProxyGroupTools = memo(function ProxyGroupTools(props: Props) {
   }, [textState, flushFilter])
   useEffect(() => () => flushFilter(), [flushFilter])
 
-  return (
-    <Box
-      sx={{
-        display: 'flex',
-        justifyContent: 'end',
-        alignItems: 'center',
-        gap: 0.5,
-        height: 36,
-        flex: textState ? '1 1 auto' : '0 0 auto',
-        ml: 2,
-        ...sx,
-      }}
-      onClick={(e) => e.stopPropagation()}
-      onMouseDown={(e) => e.stopPropagation()}
-    >
+  const textInput = (
+    <>
       {textState === 'filter' && (
         <Box sx={{ flex: '1 1 auto' }}>
           <BaseSearchBox
@@ -136,6 +129,25 @@ export const ProxyGroupTools = memo(function ProxyGroupTools(props: Props) {
           sx={{ flex: '1 1 auto', input: { py: 0.65, px: 1 } }}
         />
       )}
+    </>
+  )
+
+  return (
+    <Box
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      sx={{
+        display: 'flex',
+        justifyContent: side === 'left' ? 'start' : 'end',
+        alignItems: 'center',
+        gap: 0.5,
+        height: 36,
+        flex: 1,
+        ml: side === 'left' ? 0 : 2,
+        ...sx,
+      }}
+    >
+      {side === 'right' && textInput}
       <IconButton
         size="small"
         color="inherit"
@@ -166,6 +178,10 @@ export const ProxyGroupTools = memo(function ProxyGroupTools(props: Props) {
           if (testUrl?.trim() && textState !== 'filter') {
             onHeadState({ textState: 'url' })
           }
+          if (testUrl?.trim() && !isValidUrl(testUrl)) {
+            showNotice.warning('proxies.feedback.warnings.invalidTestUrl')
+            return
+          }
           onCheckDelay()
         }}
       >
@@ -175,26 +191,28 @@ export const ProxyGroupTools = memo(function ProxyGroupTools(props: Props) {
       <IconButton
         size="small"
         color="inherit"
-        title="排列方式"
+        title={
+          [
+            t('proxies.page.tooltips.sortDefault'),
+            t('proxies.page.tooltips.sortDelay'),
+            t('proxies.page.tooltips.sortName'),
+          ][sortType]
+        }
         onClick={(e) => {
           e.preventDefault()
           e.stopPropagation()
           if (!headState.open)
             // eslint-disable-next-line @eslint-react/dom-no-flush-sync
             flushSync(() => onHeadState({ open: true }))
-          setSortAnchorEl(e.currentTarget)
+          onHeadState({
+            sortType: ((sortType + 1) % 3) as ProxySortType,
+          })
         }}
       >
-        <SortRounded fontSize="inherit" />
+        {sortType !== 1 && sortType !== 2 && <SortRounded fontSize="inherit" />}
+        {sortType === 1 && <AccessTimeRounded fontSize="inherit" />}
+        {sortType === 2 && <SortByAlphaRounded fontSize="inherit" />}
       </IconButton>
-
-      <ProxySortDialog
-        key={groupName}
-        groupName={groupName}
-        open={Boolean(sortAnchorEl)}
-        anchorEl={sortAnchorEl}
-        onClose={() => setSortAnchorEl(null)}
-      />
 
       <IconButton
         size="small"
@@ -260,6 +278,7 @@ export const ProxyGroupTools = memo(function ProxyGroupTools(props: Props) {
           <SearchRounded fontSize="inherit" />
         )}
       </IconButton>
+      {side === 'left' && textInput}
     </Box>
   )
 })
