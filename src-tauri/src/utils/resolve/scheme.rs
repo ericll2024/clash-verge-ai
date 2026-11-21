@@ -1,7 +1,8 @@
+use crate::core::notify::NoticeStatus;
 use anyhow::Result;
 use percent_encoding::percent_decode_str;
-use smartstring::alias::String;
 use tauri::Url;
+use tristr::alias::String;
 
 use crate::{
     config::{Config, PrfItem, profiles},
@@ -46,7 +47,7 @@ fn extract_subscription_info(link_parsed: &Url) -> Option<(std::string::String, 
     let name = link_parsed
         .query_pairs()
         .find(|(key, _)| key == "name")
-        .map(|(_, value)| value.into_owned().into());
+        .map(|(_, value)| value.into());
     let url = extract_subscription_url(link_parsed)?;
     Some((url, name))
 }
@@ -93,18 +94,18 @@ async fn import_subscription(url: &str, name: Option<&String>) {
     if let Err(e) = profiles::profiles_append_item_safe(&mut item).await {
         logging!(error, Type::Config, "failed to import subscription url: {:?}", e);
         Config::profiles().await.discard();
-        handle::Handle::notice_message("import_sub_url::error", e.to_string());
+        handle::Handle::notice(NoticeStatus::ImportSubUrlError, e.to_string());
         return;
     }
 
     if let Err(e) = profiles::profiles_save_file_safe().await {
         logging!(error, Type::Config, "failed to save imported subscription: {e:#}");
-        handle::Handle::notice_message("import_sub_url::error", e.to_string());
+        handle::Handle::notice(NoticeStatus::ImportSubUrlError, e.to_string());
         return;
     }
     logging_error!(Type::Timer, Timer::global().refresh().await);
-    handle::Handle::notice_message(
-        "import_sub_url::ok",
+    handle::Handle::notice(
+        NoticeStatus::ImportSubUrlOk,
         "", // 空 msg 传入，我们不希望导致 后端-前端-后端 死循环，这里只做提醒。
     );
 
@@ -116,13 +117,13 @@ async fn fetch_profile_item(url: &str, name: Option<&String>) -> Option<PrfItem>
         Ok(item) => Some(item),
         Err(e) => {
             logging!(error, Type::Config, "failed to parse profile from url: {:?}", e);
-            handle::Handle::notice_message("import_sub_url::error", e.to_string());
+            handle::Handle::notice(NoticeStatus::ImportSubUrlError, e.to_string());
             None
         }
     }
 }
 
-async fn post_import_updates(uid: &String, had_current_profile: bool) {
+async fn post_import_updates(uid: &str, had_current_profile: bool) {
     handle::Handle::refresh_verge();
     handle::Handle::notify_profile_changed(uid);
 
@@ -130,7 +131,7 @@ async fn post_import_updates(uid: &String, had_current_profile: bool) {
         false
     } else {
         let profiles = Config::profiles().await;
-        profiles.latest_arc().current.as_ref() == Some(uid)
+        profiles.latest_arc().current.as_deref() == Some(uid)
     };
 
     if should_update_core {
@@ -149,11 +150,11 @@ async fn refresh_core_config() {
         Ok(outcome) => {
             let message = outcome.to_string();
             logging!(warn, Type::Config, "Apply config failed: {}", message);
-            handle::Handle::notice_message("config_validate::error", message);
+            handle::Handle::notice(NoticeStatus::ConfigValidateError, message);
         }
         Err(err) => {
             logging!(error, Type::Config, "Apply config error: {err:#}");
-            handle::Handle::notice_message("update_failed", format!("{err}"));
+            handle::Handle::notice(NoticeStatus::UpdateFailed, format!("{err}"));
         }
     }
 }

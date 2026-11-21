@@ -576,7 +576,7 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
             borderRadius: 1.5,
           }}
         >
-          测 IPPure
+          测环境分
         </Button>
 
         <Button
@@ -634,7 +634,9 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
               <SecurityRounded color="info" />
             )}
             <Typography variant="h6" sx={{ fontWeight: 600, fontSize: '18px' }}>
-              {modalMode === 'ai' ? 'AI 专用节点测试' : 'IPPure 风险检测'}
+              {modalMode === 'ai'
+                ? 'AI 专用节点测试'
+                : 'IP for AI 环境质量检测 (ipforai.cc)'}
             </Typography>
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -673,16 +675,18 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
         >
           {modalMode === 'ai' ? (
             <Alert severity="info" sx={{ mb: 1.5, fontSize: '12.5px' }}>
-              测试节点对所选常用 AI 编程网站的解锁支持。
+              测试节点对所选常用 AI 编程网站的解锁支持（采用{' '}
+              <b>ipforai.cc/chatgpt-check</b> 真实出口与多源画像口径）。
               <b>
-                只有所选网站「全部通过」的节点，才会一起测试 IPPure
-                风险评级并覆盖更新到【AI分组】
+                只有所选网站「全部通过」的节点，才会一起测试 IP for AI
+                环境质量分并覆盖更新到【AI分组】
               </b>
               。
             </Alert>
           ) : (
             <Alert severity="info" sx={{ mb: 1.5, fontSize: '12.5px' }}>
-              通过 <b>IPPure</b> 检测 <b>AI分组下节点</b> 的风险系数与出口 IP。
+              通过 <b>ipforai.cc/chatgpt-check</b> 检测 <b>AI分组下节点</b> 的
+              ChatGPT 实际出口 IP、机房/家宽属性、CF 边缘与环境质量分。
             </Alert>
           )}
 
@@ -843,6 +847,7 @@ export const AIGroupToolbar = ({ group, allMembers, onRefresh }: Props) => {
             {testList.map((item, idx) => {
               const rating = aiGroupService.getRating(
                 item.ippureResult?.fraudScore,
+                item.ippureResult?.levelLabel,
               )
               return (
                 <ListItem

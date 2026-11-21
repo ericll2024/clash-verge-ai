@@ -57,7 +57,7 @@ export const AIGroupBadge = ({ nodeName, groupName }: BadgeProps) => {
     }
   }
 
-  const rating = aiGroupService.getRating(info?.fraudScore)
+  const rating = aiGroupService.getRating(info?.fraudScore, info?.levelLabel)
 
   // 悬浮 Tooltip 内容
   const renderTooltipContent = () => {
@@ -68,23 +68,32 @@ export const AIGroupBadge = ({ nodeName, groupName }: BadgeProps) => {
             variant="caption"
             sx={{ fontWeight: 'bold', display: 'block' }}
           >
-            IPPure 风险检测
+            IP for AI 环境质量检测 (ipforai.cc)
           </Typography>
           <Typography variant="caption" color="text.secondary">
-            尚未测试，点击徽章即可测试该节点的 IPPure 风险评级与出口 IP
+            尚未测试，点击徽章即可检测 ChatGPT 实际看到的出口
+            IP、地区、机房/家宽属性与环境质量分
           </Typography>
         </Box>
       )
     }
 
     const isRes = info.isResidential
-    const org = info.asOrganization ?? '-'
+    const org = info.asOrganization
+      ? info.asn
+        ? `AS${info.asn} ${info.asOrganization}`
+        : info.asOrganization
+      : info.asn
+        ? `AS${info.asn}`
+        : '-'
     const country = info.country ?? info.countryCode ?? '-'
-    const city = info.city ?? ''
+    const city = info.city ?? info.region ?? ''
     const ip = info.ip ?? '未知'
+    const ipTypeLabel =
+      info.ipTypeLabel || (isRes ? '家庭宽带 / 运营商' : '数据中心 / 云服务商')
 
     return (
-      <Box sx={{ p: 0.75, maxWidth: 280, fontSize: '12px' }}>
+      <Box sx={{ p: 0.75, maxWidth: 310, fontSize: '12px' }}>
         <Stack spacing={0.5}>
           <Box
             sx={{
@@ -93,18 +102,34 @@ export const AIGroupBadge = ({ nodeName, groupName }: BadgeProps) => {
               justifyContent: 'space-between',
               borderBottom: '1px solid rgba(255,255,255,0.1)',
               pb: 0.5,
+              gap: 1,
             }}
           >
             <Typography
               variant="subtitle2"
-              sx={{ fontWeight: 600, color: rating.color }}
+              sx={{ fontWeight: 700, color: rating.color }}
             >
-              IPPure: {rating.text}
+              IP for AI: {rating.text}
             </Typography>
+            {info.colo && (
+              <Typography
+                variant="caption"
+                sx={{
+                  px: 0.6,
+                  py: 0.1,
+                  borderRadius: 0.5,
+                  bgcolor: 'rgba(255,255,255,0.12)',
+                  fontFamily: 'monospace',
+                  fontSize: '10px',
+                }}
+              >
+                CF: {info.colo}
+              </Typography>
+            )}
           </Box>
           <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
             <Typography variant="caption" color="text.secondary">
-              出口 IP:
+              ChatGPT 出口:
             </Typography>
             <Typography
               variant="caption"
@@ -128,7 +153,7 @@ export const AIGroupBadge = ({ nodeName, groupName }: BadgeProps) => {
             <Typography
               variant="caption"
               sx={{
-                maxWidth: 160,
+                maxWidth: 185,
                 textAlign: 'right',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -138,17 +163,57 @@ export const AIGroupBadge = ({ nodeName, groupName }: BadgeProps) => {
               {org}
             </Typography>
           </Box>
-          {isRes === true && (
+          <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+            <Typography variant="caption" color="text.secondary">
+              网络属性:
+            </Typography>
+            <Typography
+              variant="caption"
+              sx={{
+                fontWeight: 500,
+                color: isRes ? '#4caf50' : 'inherit',
+              }}
+            >
+              {ipTypeLabel}
+              {info.routeTypeLabel ? ` · ${info.routeTypeLabel}` : ''}
+            </Typography>
+          </Box>
+          {info.riskLevelLabel && (
             <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
               <Typography variant="caption" color="text.secondary">
-                IP 类型:
+                风险画像:
               </Typography>
+              <Typography variant="caption">{info.riskLevelLabel}</Typography>
+            </Box>
+          )}
+          {info.deductions && info.deductions.length > 0 && (
+            <Box
+              sx={{
+                mt: 0.5,
+                pt: 0.5,
+                borderTop: '1px dashed rgba(255,255,255,0.12)',
+              }}
+            >
               <Typography
                 variant="caption"
-                sx={{ fontWeight: 500, color: '#4caf50' }}
+                sx={{ color: 'text.secondary', display: 'block', mb: 0.25 }}
               >
-                原生住宅 IP (Residential)
+                环境分扣分项 (ipforai.cc):
               </Typography>
+              {info.deductions.slice(0, 4).map((reason, idx) => (
+                <Typography
+                  key={idx}
+                  variant="caption"
+                  sx={{
+                    display: 'block',
+                    color: 'warning.light',
+                    fontSize: '11px',
+                    lineHeight: 1.35,
+                  }}
+                >
+                  · {reason}
+                </Typography>
+              ))}
             </Box>
           )}
           {info.checkTime ? (
@@ -176,7 +241,7 @@ export const AIGroupBadge = ({ nodeName, groupName }: BadgeProps) => {
               cursor: 'pointer',
             }}
           >
-            点击重新测分
+            点击重新测分 (ipforai.cc/chatgpt-check)
           </Typography>
         </Stack>
       </Box>
@@ -221,7 +286,7 @@ export const AIGroupBadge = ({ nodeName, groupName }: BadgeProps) => {
             ? '检测中'
             : info?.fraudScore !== undefined
               ? rating.text
-              : '测 IPPure'}
+              : '测环境分'}
         </Typography>
       </Box>
     </Tooltip>
@@ -311,7 +376,7 @@ export const AIGroupNodeSubInfo = ({
           </Box>
         )}
         <SecurityRounded sx={{ fontSize: 12, opacity: 0.5 }} />
-        <span>IPPure: 尚未检测</span>
+        <span>IP for AI: 尚未检测</span>
         {exitText && (
           <Typography
             variant="caption"
@@ -330,7 +395,7 @@ export const AIGroupNodeSubInfo = ({
     )
   }
 
-  const rating = aiGroupService.getRating(info.fraudScore)
+  const rating = aiGroupService.getRating(info.fraudScore, info.levelLabel)
   const isRes = info.isResidential
 
   if (mini) {

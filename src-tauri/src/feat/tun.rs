@@ -1,9 +1,13 @@
 //! Reconciles TUN with current Core and Service availability.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use crate::core::notify::NoticeStatus;
+
+use std::{
+    mem::DropGuard,
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 use clash_verge_logging::{Type, logging};
-use scopeguard::defer;
 
 use crate::{
     config::{Config, IVerge},
@@ -59,9 +63,9 @@ pub async fn reconcile_tun_availability() {
 
     // The flag coalesces newly spawned tasks while the config lock serializes writers.
     DISABLING_TUN.store(true, Ordering::Release);
-    defer! {
+    let _disabling_tun = DropGuard::new((), |()| {
         DISABLING_TUN.store(false, Ordering::Release);
-    }
+    });
 
     logging!(
         info,
@@ -75,10 +79,10 @@ pub async fn reconcile_tun_availability() {
 
     // Skip recursive reconciliation for this internal patch.
     match super::apply_verge_patch_locked(&config_write, &patch, false).await {
-        Ok(()) => Handle::notice_message("tun_mode::auto_disabled", ""),
+        Ok(()) => Handle::notice(NoticeStatus::TunModeAutoDisabled, ""),
         Err(error) => {
             logging!(error, Type::Core, "failed to turn TUN mode off: {error:#}");
-            Handle::notice_message("tun_mode::auto_disable_failed", "");
+            Handle::notice(NoticeStatus::TunModeAutoDisableFailed, "");
         }
     }
 }

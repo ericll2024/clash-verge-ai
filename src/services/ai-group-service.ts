@@ -34,6 +34,13 @@ export interface IpPureInfo {
   pureScore?: number
   checkTime?: string
   status?: string
+  levelLabel?: string
+  ipTypeLabel?: string
+  routeTypeLabel?: string
+  riskLevelLabel?: string
+  colo?: string
+  deductions?: string[]
+  source?: string
 }
 
 export interface AiSiteUnlockItem {
@@ -647,15 +654,19 @@ class AiGroupService {
   }
 
   /**
-   * 计算 IPPure 风险评级与对应显示（与 ippure.com 网站一致）
-   * 0-15%: 极度纯净 (#166534)
-   * 15-25%: 纯净 (#22c55e)
-   * 25-40%: 中性 (#84cc16)
-   * 40-50%: 轻度风险 (#eab308)
-   * 50-70%: 中度风险 (#f97316)
-   * 70-100%: 极度风险 (#dc2626)
+   * 计算 IP for AI (ipforai.cc) 环境质量分与对应评级显示
+   * pureScore (environmentScore) = 100 - fraudScore:
+   * 85-100分: 优秀 (#166534)
+   * 75-84分: 良好 (#22c55e)
+   * 60-74分: 一般 (#84cc16)
+   * 50-59分: 待检查 (#eab308)
+   * 30-49分: 较高风险 (#f97316)
+   * 0-29分: 高风险 (#dc2626)
    */
-  public getRating(fraudScore?: number): {
+  public getRating(
+    fraudScore?: number,
+    customLevelLabel?: string,
+  ): {
     fraudScore: number
     score: number
     label: string
@@ -675,61 +686,67 @@ class AiGroupService {
     }
 
     const pureScore = Math.max(0, 100 - fraudScore)
-    if (fraudScore <= 15) {
+    if (pureScore >= 85) {
+      const label = customLevelLabel || '优秀'
       return {
         fraudScore,
         score: pureScore,
-        label: '极度纯净',
-        text: `${fraudScore}% 极度纯净`,
+        label,
+        text: `环境分 ${pureScore} · ${label}`,
         color: '#166534',
         bgColor: 'rgba(22, 101, 52, 0.12)',
       }
     }
-    if (fraudScore <= 25) {
+    if (pureScore >= 75) {
+      const label = customLevelLabel || '良好'
       return {
         fraudScore,
         score: pureScore,
-        label: '纯净',
-        text: `${fraudScore}% 纯净`,
+        label,
+        text: `环境分 ${pureScore} · ${label}`,
         color: '#22c55e',
         bgColor: 'rgba(34, 197, 94, 0.12)',
       }
     }
-    if (fraudScore <= 40) {
+    if (pureScore >= 60) {
+      const label = customLevelLabel || '一般'
       return {
         fraudScore,
         score: pureScore,
-        label: '中性',
-        text: `${fraudScore}% 中性`,
+        label,
+        text: `环境分 ${pureScore} · ${label}`,
         color: '#84cc16',
         bgColor: 'rgba(132, 204, 22, 0.12)',
       }
     }
-    if (fraudScore <= 50) {
+    if (pureScore >= 50) {
+      const label = customLevelLabel || '待检查'
       return {
         fraudScore,
         score: pureScore,
-        label: '轻度风险',
-        text: `${fraudScore}% 轻度风险`,
+        label,
+        text: `环境分 ${pureScore} · ${label}`,
         color: '#eab308',
         bgColor: 'rgba(234, 179, 8, 0.12)',
       }
     }
-    if (fraudScore <= 70) {
+    if (pureScore >= 30) {
+      const label = customLevelLabel || '较高风险'
       return {
         fraudScore,
         score: pureScore,
-        label: '中度风险',
-        text: `${fraudScore}% 中度风险`,
+        label,
+        text: `环境分 ${pureScore} · ${label}`,
         color: '#f97316',
         bgColor: 'rgba(249, 115, 22, 0.12)',
       }
     }
+    const label = customLevelLabel || '高风险'
     return {
       fraudScore,
       score: pureScore,
-      label: '极度风险',
-      text: `${fraudScore}% 极度风险`,
+      label,
+      text: `环境分 ${pureScore} · ${label}`,
       color: '#dc2626',
       bgColor: 'rgba(220, 38, 38, 0.12)',
     }

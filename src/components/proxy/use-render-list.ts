@@ -8,6 +8,7 @@ import { aiGroupService } from '@/services/ai-group-service'
 import delayManager, { type DelaySnapshot } from '@/services/delay'
 import { sortRulesService } from '@/services/sort-rules-service'
 import {
+  findCurrentGroupMember,
   isInteractableMember,
   resolveMember,
   selectGlobalChainNodes,
@@ -18,7 +19,7 @@ import {
 } from '@/types/proxy-view'
 import { debugLog } from '@/utils/debug'
 
-import { filterSort } from './use-filter-sort'
+import { filterSort, isDelayFilter } from './use-filter-sort'
 import {
   DEFAULT_STATE,
   useHeadStateNew,
@@ -62,14 +63,15 @@ export const hasRenderableItems = (
 
 type GroupCache = {
   sortVersion: number
-  now: string | undefined
-  members: ProxyGroupView['members']
+  group: ProxyGroupView
   headState: HeadState
   col: number
   latencyTimeout: number | undefined
   /// This group's own delays. Compared by identity so that a test settling in one group
   /// does not throw away every other group's sorted order.
   delays: DelaySnapshot | undefined
+  occurrences: ResolvedMemberOccurrence[] | undefined
+  projected: ResolvedMemberOccurrence[] | undefined
   items: IRenderItem[]
 }
 
@@ -113,7 +115,6 @@ const CHAIN_DELAY_GROUP = 'chain-mode'
 const virtualGroup = (members: ProxyGroupView['members']): ProxyGroupView => ({
   name: CHAIN_DELAY_GROUP,
   type: 'Selector',
-  alive: true,
   udp: false,
   xudp: false,
   tfo: false,
@@ -133,7 +134,7 @@ export const useRenderList = (
   const { verge } = useVerge()
   const { width } = useWindowWidth()
   const [headStates, setHeadState] = useHeadStateNew()
-  const latencyTimeout = verge?.default_latency_timeout
+  const latencyTimeout = verge?.default_latency_timeout ?? undefined
   const { data: runtimeConfig } = useRuntimeConfig(!!isChainMode)
   const runtimeProxies = (
     runtimeConfig as RuntimeConfigWithProxySequence | null
@@ -210,34 +211,75 @@ export const useRenderList = (
     verge?.default_latency_timeout,
   ])
 
-  // Every group this list draws, so a test settling in any of them re-sorts that group.
-  const renderedGroupNames = useMemo(() => {
+  const renderGroups = useMemo(() => {
     if (!proxyView) return []
-    if (isChainMode)
-      return selectedGroup ? [selectedGroup] : [CHAIN_DELAY_GROUP]
-    return (
-      mode === 'rule' || mode === 'script'
-        ? proxyView.groups
-        : proxyView.global
-          ? [proxyView.global]
-          : []
+    // A profile whose only group is GLOBAL (mihomo then skips its built-in one)
+    // or that has no proxy-groups has nothing else to show in rule mode.
+    if (mode === 'rule' || mode === 'script') {
+      const list =
+        proxyView.groups.length || !proxyView.global
+          ? proxyView.groups
+          : [proxyView.global]
+      return list.filter((g) => g.name !== 'AI测试组')
+    }
+    const { global } = proxyView
+    if (!global) return []
+    const current = findCurrentGroupMember(proxyView, global)?.member
+    return (current?.kind === 'group' ? [global, current.group] : [global]).filter(
+      (g) => g.name !== 'AI测试组',
     )
-      .filter((g) => !g.hidden && g.name !== 'AI测试组')
+  }, [mode, proxyView])
+
+  const repeatedNameGroups = useMemo(() => {
+    const repeated = new Set<string>()
+    if (isChainMode) return repeated
+    for (const group of renderGroups) {
+      const names = new Set<string>()
+      if (
+        group.members.some(({ name }) => {
+          if (names.has(name)) return true
+          names.add(name)
+          return false
+        })
+      ) {
+        repeated.add(group.name)
+      }
+    }
+    return repeated
+  }, [isChainMode, renderGroups])
+
+  // Rows own delay updates unless repeated names share the current item listener.
+  const renderedGroupNames = useMemo(() => {
+    if (!proxyView || isChainMode) return []
+    return renderGroups
+      .filter((group) => {
+        const state = headStates[group.name] || DEFAULT_STATE
+        return (
+          (state.open || group === proxyView.global) &&
+          (state.sortType === 1 ||
+            sortRulesService.getSortRules(group.name).includes('delay') ||
+            isDelayFilter(state.filterText) ||
+            repeatedNameGroups.has(group.name))
+        )
+      })
       .map(({ name }) => name)
-  }, [isChainMode, mode, proxyView, selectedGroup])
+  }, [headStates, isChainMode, proxyView, renderGroups, repeatedNameGroups])
   const groupDelays = useGroupsDelays(renderedGroupNames)
 
-  const groupCacheRef = useRef<Map<string, GroupCache>>(new Map())
+  const groupCacheRef = useRef<Map<string, GroupCache> | null>(null)
+  const cachedViewRef = useRef(proxyView)
   const prevListRef = useRef<IRenderItem[]>([])
+  const prevGroupItemsRef = useRef<IRenderItem[][]>([])
+  const prevModeRef = useRef(mode)
   const [sortVersion, setSortVersion] = useState(0)
 
   useEffect(() => {
     const unsub1 = sortRulesService.subscribe(() => {
-      groupCacheRef.current.clear()
+      groupCacheRef.current?.clear()
       setSortVersion((v) => v + 1)
     })
     const unsub2 = aiGroupService.subscribe(() => {
-      groupCacheRef.current.clear()
+      groupCacheRef.current?.clear()
       setSortVersion((v) => v + 1)
     })
     return () => {
@@ -248,6 +290,13 @@ export const useRenderList = (
 
   const renderList = useMemo<IRenderItem[]>(() => {
     void sortVersion
+    const cache = (groupCacheRef.current ??= new Map())
+    if (cachedViewRef.current !== proxyView) {
+      cache.clear()
+      prevGroupItemsRef.current = []
+      prevListRef.current = []
+      cachedViewRef.current = proxyView
+    }
     if (!proxyView) return []
 
     if (isChainMode) {
@@ -285,25 +334,14 @@ export const useRenderList = (
       }))
     }
 
-    const useRule = mode === 'rule' || mode === 'script'
-    const renderGroups = (
-      useRule
-        ? proxyView.groups
-        : proxyView.global === null
-          ? []
-          : [proxyView.global]
-    ).filter((g) => !g.hidden && g.name !== 'AI测试组')
-    const cache = groupCacheRef.current
-    let anyChanged = false
-
-    const retList = renderGroups.flatMap((group) => {
+    const groupItems = renderGroups.map((group) => {
+      const isFlat = group === proxyView.global
       const headState = headStates[group.name] || DEFAULT_STATE
       const cached = cache.get(group.name)
       if (
         cached &&
         cached.sortVersion === sortVersion &&
-        cached.now === group.now &&
-        cached.members === group.members &&
+        cached.group === group &&
         cached.headState === headState &&
         cached.col === col &&
         cached.latencyTimeout === latencyTimeout &&
@@ -312,21 +350,19 @@ export const useRenderList = (
         return cached.items
       }
 
-      anyChanged = true
-      const ret: IRenderItem[] = [
-        {
-          type: 0,
-          key: group.name,
-          group,
-          headState,
-          icon: group.icon,
-          testUrl: group.testUrl,
-        },
-      ]
-
-      if (headState.open || !useRule) {
-        const occurrences = filterSort(
-          resolveOccurrences(proxyView, group),
+      // Duplicate names share one item listener until the delay-store fix lands.
+      const refreshRepeated =
+        repeatedNameGroups.has(group.name) &&
+        cached?.delays !== groupDelays.get(group.name)
+      let resolved =
+        cached?.group === group && !refreshRepeated
+          ? cached.occurrences
+          : undefined
+      let projected: ResolvedMemberOccurrence[] | undefined
+      if (headState.open || isFlat) {
+        resolved ??= resolveOccurrences(proxyView, group)
+        projected = filterSort(
+          resolved,
           group.name,
           headState.filterText,
           3,
@@ -337,9 +373,43 @@ export const useRenderList = (
             useRegularExpression: headState.filterUseRegularExpression,
           },
         )
-        if (!useRule) {
-          ret.push({ type: 1, key: `head-${group.name}`, group, headState })
+        // Repeated names still need new member props while item listeners share a key.
+        if (
+          !refreshRepeated &&
+          cached?.sortVersion === sortVersion &&
+          cached?.group === group &&
+          cached.headState === headState &&
+          cached.col === col &&
+          cached.projected?.length === projected.length &&
+          projected.every(
+            (member, index) => member === cached.projected?.[index],
+          )
+        ) {
+          cache.set(group.name, {
+            ...cached,
+            latencyTimeout,
+            delays: groupDelays.get(group.name),
+          })
+          return cached.items
         }
+      } else {
+        resolved = undefined
+      }
+
+      const ret: IRenderItem[] = [
+        isFlat
+          ? { type: 1, key: `head-${group.name}`, group, headState }
+          : {
+              type: 0,
+              key: group.name,
+              group,
+              headState,
+              icon: group.icon!,
+              testUrl: group.testUrl!,
+            },
+      ]
+      if (projected) {
+        const occurrences = projected
         if (occurrences.length === 0) {
           ret.push({ type: 3, key: `empty-${group.name}`, group, headState })
         } else if (col > 1) {
@@ -368,21 +438,36 @@ export const useRenderList = (
 
       cache.set(group.name, {
         sortVersion,
-        now: group.now,
-        members: group.members,
+        group,
         headState,
         col,
-        latencyTimeout,
+        latencyTimeout: latencyTimeout!,
         delays: groupDelays.get(group.name),
+        occurrences: resolved,
+        projected,
         items: ret,
       })
       return ret
     })
 
-    const filtered = !useRule
-      ? retList.slice(1)
-      : retList.filter((item) => !item.group.hidden)
-    if (!anyChanged && prevListRef.current.length === filtered.length) {
+    if (
+      prevModeRef.current === mode &&
+      prevGroupItemsRef.current.length === groupItems.length &&
+      groupItems.every(
+        (items, index) => items === prevGroupItemsRef.current[index],
+      )
+    ) {
+      return prevListRef.current
+    }
+    prevModeRef.current = mode
+    prevGroupItemsRef.current = groupItems
+    const retList = groupItems.flat()
+    const filtered =
+      mode === 'rule' ? retList.filter((item) => !item.group.hidden) : retList
+    if (
+      prevListRef.current.length === filtered.length &&
+      filtered.every((item, index) => item === prevListRef.current[index])
+    ) {
       return prevListRef.current
     }
     prevListRef.current = filtered
@@ -396,6 +481,8 @@ export const useRenderList = (
     latencyTimeout,
     mode,
     proxyView,
+    renderGroups,
+    repeatedNameGroups,
     selectedGroup,
     sortVersion,
   ])

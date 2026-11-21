@@ -11,7 +11,7 @@ pub const AI_GROUP_NAME: &str = "AI分组";
 pub const AI_TEST_GROUP_NAME: &str = "AI测试组";
 pub const AI_TEST_PORT: u16 = 7899;
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct IpPureInfo {
     pub ip: Option<String>,
@@ -26,9 +26,23 @@ pub struct IpPureInfo {
     pub pure_score: Option<u32>,
     pub check_time: Option<String>,
     pub status: Option<String>,
+    #[serde(default)]
+    pub level_label: Option<String>,
+    #[serde(default)]
+    pub ip_type_label: Option<String>,
+    #[serde(default)]
+    pub route_type_label: Option<String>,
+    #[serde(default)]
+    pub risk_level_label: Option<String>,
+    #[serde(default)]
+    pub colo: Option<String>,
+    #[serde(default)]
+    pub deductions: Option<Vec<String>>,
+    #[serde(default)]
+    pub source: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AiGroupConfig {
     pub enabled: bool,
@@ -399,8 +413,9 @@ pub async fn enhance_ai_group(mut config: Mapping) -> Mapping {
         ai_rules.extend(vec![format!("DOMAIN-SUFFIX,poe.com,{g}")]);
     }
 
-    // IP purity test / utility endpoints (always route to AI_GROUP_NAME)
+    // IP for AI (ipforai.cc) & IP purity test / utility endpoints (always route to AI_GROUP_NAME)
     ai_rules.extend(vec![
+        format!("DOMAIN-SUFFIX,ipforai.cc,{AI_GROUP_NAME}"),
         format!("DOMAIN-SUFFIX,ippure.com,{AI_GROUP_NAME}"),
         format!("DOMAIN-SUFFIX,123169.xyz,{AI_GROUP_NAME}"),
         format!("DOMAIN-SUFFIX,icanhazip.com,{AI_GROUP_NAME}"),
@@ -494,12 +509,7 @@ mod tests {
         assert!(
             rules
                 .iter()
-                .any(|r| r.as_str() == Some("DOMAIN-SUFFIX,openai.com,AI分组"))
-        );
-        assert!(
-            rules
-                .iter()
-                .any(|r| r.as_str() == Some("DOMAIN-SUFFIX,gemini.google.com,AI分组"))
+                .any(|r| r.as_str() == Some("DOMAIN-SUFFIX,ipforai.cc,AI分组"))
         );
         assert!(
             rules

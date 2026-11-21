@@ -4,6 +4,7 @@ import { asyncRetry } from 'foxts/async-retry'
 import { extractErrorMessage } from 'foxts/extract-error-message'
 import { once } from 'foxts/once'
 import i18n from 'i18next'
+import { getBaseConfig } from 'tauri-plugin-mihomo-api'
 
 import { debugLog } from '@/utils/debug'
 
@@ -35,7 +36,6 @@ interface IpInfo {
 interface ServiceConfig {
   url: string
   mapping: (data: any) => IpInfo
-  timeout?: number // 保留timeout字段（如有需要）
 }
 
 // 可用的IP检测服务列表及字段映射
@@ -138,6 +138,29 @@ const IP_CHECK_SERVICES: ServiceConfig[] = [
   },
 ]
 
+const getProxyHost = (allowLan: boolean, bindAddress: string) => {
+  const address = bindAddress.trim().replace(/^\[|\]$/g, '')
+  const normalizedAddress = address.toLowerCase()
+  const isIpv6 = normalizedAddress.includes(':')
+  const isIpv6Wildcard =
+    isIpv6 &&
+    normalizedAddress
+      .split(':')
+      .every((part) => part === '' || /^0+$/.test(part))
+  const isWildcard =
+    normalizedAddress === '*' ||
+    normalizedAddress === '0.0.0.0' ||
+    isIpv6Wildcard
+
+  if (!allowLan) return '127.0.0.1'
+
+  if (!address || isWildcard || normalizedAddress === 'localhost') {
+    return isIpv6Wildcard ? '[::1]' : '127.0.0.1'
+  }
+
+  return isIpv6 ? `[${address}]` : address
+}
+
 // 获取当前IP和地理位置信息
 export const getIpInfo = async (): Promise<
   IpInfo & { lastFetchTs: number }
@@ -151,53 +174,80 @@ export const getIpInfo = async (): Promise<
   )
   let lastError: unknown | null = null
   const userAgent = await getUserAgentPromise()
+  const { mixedPort, allowLan, bindAddress, authentication } =
+    await getBaseConfig()
+  const proxyUrl = `http://${getProxyHost(allowLan, bindAddress)}:${mixedPort}`
+  const proxyAuthentication = authentication?.[0]
+  const authSeparator = proxyAuthentication?.indexOf(':') ?? -1
+
+  if (proxyAuthentication !== undefined && authSeparator < 0) {
+    throw new Error('Invalid mixed proxy authentication configuration')
+  }
+
+  const proxy = {
+    all:
+      proxyAuthentication === undefined
+        ? proxyUrl
+        : {
+            url: proxyUrl,
+            basicAuth: {
+              username: proxyAuthentication.slice(0, authSeparator),
+              password: proxyAuthentication.slice(authSeparator + 1),
+            },
+          },
+  }
   console.debug('User-Agent for IP detection:', userAgent)
 
   for (const service of shuffledServices) {
     debugLog(`尝试IP检测服务: ${service.url}`)
-
-    const timeoutController = new AbortController()
-    const timeoutId = setTimeout(() => {
-      timeoutController.abort()
-    }, service.timeout || serviceTimeout)
 
     try {
       return await asyncRetry(
         async (bail) => {
           console.debug('Fetching IP information:', service.url)
 
-          const response = await fetch(service.url, {
-            method: 'GET',
-            signal: timeoutController.signal, // AbortSignal.timeout(service.timeout || serviceTimeout),
-            connectTimeout: service.timeout || serviceTimeout,
-            headers: {
-              'User-Agent': userAgent,
-            },
-          })
+          const timeoutController = new AbortController()
+          const timeoutId = setTimeout(() => {
+            timeoutController.abort()
+          }, serviceTimeout)
 
-          if (!response.ok) {
-            return bail(
-              new Error(
-                `IP 检测服务出错，状态码: ${response.status} from ${service.url}`,
-              ),
-            )
-          }
-
-          let data: any
           try {
-            data = await response.json()
-          } catch {
-            return bail(new Error(`无法解析 JSON 响应 from ${service.url}`))
-          }
-
-          if (data && data.ip) {
-            debugLog(`IP检测成功，使用服务: ${service.url}`)
-            return Object.assign(service.mapping(data), {
-              // use last fetch success timestamp
-              lastFetchTs: Date.now(),
+            const response = await fetch(service.url, {
+              method: 'GET',
+              proxy,
+              signal: timeoutController.signal,
+              connectTimeout: serviceTimeout,
+              headers: {
+                'User-Agent': userAgent,
+              },
             })
-          } else {
-            return bail(new Error(`无效的响应格式 from ${service.url}`))
+
+            if (!response.ok) {
+              return bail(
+                new Error(
+                  `IP 检测服务出错，状态码: ${response.status} from ${service.url}`,
+                ),
+              )
+            }
+
+            let data: any
+            try {
+              data = await response.json()
+            } catch {
+              return bail(new Error(`无法解析 JSON 响应 from ${service.url}`))
+            }
+
+            if (data && data.ip) {
+              debugLog(`IP检测成功，使用服务: ${service.url}`)
+              return Object.assign(service.mapping(data), {
+                // use last fetch success timestamp
+                lastFetchTs: Date.now(),
+              })
+            } else {
+              return bail(new Error(`无效的响应格式 from ${service.url}`))
+            }
+          } finally {
+            clearTimeout(timeoutId)
           }
         },
         {
@@ -210,8 +260,6 @@ export const getIpInfo = async (): Promise<
     } catch (error) {
       debugLog(`IP检测服务失败: ${service.url}`, error)
       lastError = error
-    } finally {
-      clearTimeout(timeoutId)
     }
   }
 

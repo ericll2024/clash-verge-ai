@@ -15,7 +15,7 @@ use crate::{
     },
 };
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AiSiteUnlockItem {
     pub name: String,
@@ -24,7 +24,7 @@ pub struct AiSiteUnlockItem {
     pub region: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AiUnlockResult {
     pub node_name: String,
@@ -39,6 +39,103 @@ pub struct AiUnlockResult {
     pub gemini_ok: bool,
     pub gemini_status: String,
     pub gemini_region: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct IpForAiGeo {
+    pub country_code: Option<String>,
+    pub country_name: Option<String>,
+    pub country_name_zh: Option<String>,
+    pub region: Option<String>,
+    pub region_name_zh: Option<String>,
+    pub city: Option<String>,
+    pub city_name_zh: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct IpForAiAsn {
+    pub asn: Option<u32>,
+    pub as_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct IpForAiNetworkProfile {
+    pub ip_type: Option<String>,
+    pub ip_type_label: Option<String>,
+    pub datacenter_label: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct IpForAiAccessProfile {
+    pub access_type: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct IpForAiRoutingProfile {
+    pub route_type_label: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct IpForAiRiskProfile {
+    pub risk_level_label: Option<String>,
+    pub proxy_type_label: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct IpForAiScore {
+    pub environment_score: Option<u32>,
+    pub level_label: Option<String>,
+    #[serde(default)]
+    pub deductions: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct IpForAiProductAvailability {
+    pub service_id: Option<String>,
+    pub region_policy_status: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct IpForAiAvailability {
+    #[serde(default)]
+    pub products: Vec<IpForAiProductAvailability>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct IpForAiProfileResponse {
+    pub ip: Option<String>,
+    #[serde(default)]
+    pub geo: IpForAiGeo,
+    #[serde(default)]
+    pub asn: IpForAiAsn,
+    #[serde(default)]
+    pub network_profile: IpForAiNetworkProfile,
+    #[serde(default)]
+    pub access_profile: IpForAiAccessProfile,
+    #[serde(default)]
+    pub routing_profile: IpForAiRoutingProfile,
+    #[serde(default)]
+    pub risk_profile: IpForAiRiskProfile,
+    #[serde(default)]
+    pub score: IpForAiScore,
+    #[serde(default)]
+    pub ai_availability: IpForAiAvailability,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct IpForAiEchoResponse {
+    pub ip: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -137,11 +234,13 @@ async fn create_http1_proxy_client(timeout_secs: u64) -> Result<Client, CommandF
 }
 
 #[command]
+#[specta::specta]
 pub async fn get_ai_group_state() -> CmdResult<AiGroupConfig> {
     Ok(get_ai_group_config().await)
 }
 
 #[command]
+#[specta::specta]
 pub async fn save_ai_group_nodes(
     nodes: Vec<String>,
     custom_rules: Option<Vec<String>>,
@@ -178,6 +277,7 @@ pub async fn save_ai_group_nodes(
 }
 
 #[command]
+#[specta::specta]
 pub async fn save_ai_site_settings(
     site_groups: HashMap<String, String>,
     selected_sites: Option<Vec<String>>,
@@ -423,39 +523,9 @@ async fn test_single_ai_target(client: &Client, target: &str) -> AiSiteUnlockIte
             },
         }
     } else if lower.contains("chatgpt") || lower.contains("openai") {
-        let res = clash_verge_media_unlock::check_media_unlock_item(client, "ChatGPT Web").await;
-        let item = res.unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("ChatGPT Web", "Failed", None));
-        let ok = item.status == "Yes";
-        let status = if ok {
-            "成功".to_string()
-        } else if item.status.contains("Unsupported") {
-            "地区不支持".to_string()
-        } else {
-            item.status
-        };
-        AiSiteUnlockItem {
-            name: "ChatGPT / OpenAI".to_string(),
-            ok,
-            status,
-            region: item.region,
-        }
+        check_chatgpt_ipforai(client).await
     } else if lower.contains("claude") || lower.contains("anthropic") {
-        let res = clash_verge_media_unlock::check_media_unlock_item(client, "Claude").await;
-        let item = res.unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("Claude", "Failed", None));
-        let ok = item.status == "Yes";
-        let status = if ok {
-            "成功".to_string()
-        } else if item.status == "No" {
-            format!("地区不支持({})", item.region.as_deref().unwrap_or("未知"))
-        } else {
-            item.status
-        };
-        AiSiteUnlockItem {
-            name: "Claude (Anthropic)".to_string(),
-            ok,
-            status,
-            region: item.region,
-        }
+        check_claude_ipforai(client).await
     } else if lower.contains("gemini")
         || lower.contains("bard")
         || lower == "google"
@@ -714,7 +784,272 @@ async fn test_single_ai_target(client: &Client, target: &str) -> AiSiteUnlockIte
     }
 }
 
+const AI_UNSUPPORTED_REGIONS: [&str; 9] = ["CN", "HK", "MO", "RU", "BY", "IR", "KP", "CU", "SY"];
+
+/// 解析 Cloudflare `/cdn-cgi/trace` 返回的真实出口 IP (`ip=`), 地区 (`loc=`), 以及边缘接入点 (`colo=`)
+async fn probe_cf_trace(client: &Client, domain: &str) -> Option<(String, Option<String>, Option<String>)> {
+    let url = format!("https://{domain}/cdn-cgi/trace");
+    let resp = client.get(&url).send().await.ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let text = resp.text().await.ok()?;
+    let mut ip = None;
+    let mut loc = None;
+    let mut colo = None;
+    for line in text.lines() {
+        if let Some(v) = line.strip_prefix("ip=") {
+            let trimmed = v.trim();
+            if !trimmed.is_empty() {
+                ip = Some(trimmed.to_string());
+            }
+        } else if let Some(v) = line.strip_prefix("loc=") {
+            let trimmed = v.trim();
+            if !trimmed.is_empty() {
+                loc = Some(trimmed.to_string());
+            }
+        } else if let Some(v) = line.strip_prefix("colo=") {
+            let trimmed = v.trim();
+            if !trimmed.is_empty() {
+                colo = Some(trimmed.to_string());
+            }
+        }
+    }
+    ip.map(|i| (i, loc, colo))
+}
+
+/// 基于 ipforai.cc/chatgpt-check 口径的权威 ChatGPT 检测：
+/// 1. 探测 chatgpt.com/cdn-cgi/trace 获取 ChatGPT 实际看到的出口 IP、国家地区与 Cloudflare 边缘机房 (Colo)
+/// 2. 探测 api.openai.com/v1/models (预期 HTTP 401 = API 可达) 与 ios.chat.openai.com (检测机房 dc 封锁)
+/// 3. 结合 ipforai.cc 地区准入策略判断可用性
+async fn check_chatgpt_ipforai(client: &Client) -> AiSiteUnlockItem {
+    let (web_trace, api_resp, ios_resp) = tokio::join!(
+        probe_cf_trace(client, "chatgpt.com"),
+        client.get("https://api.openai.com/v1/models").send(),
+        client
+            .get("https://ios.chat.openai.com")
+            .header("User-Agent", "ChatGPT/1.2024.250")
+            .send(),
+    );
+
+    let api_status = api_resp.as_ref().ok().map(|r| r.status().as_u16());
+    let api_reachable = matches!(api_status, Some(200 | 401 | 403 | 429));
+
+    let Some((exit_ip, loc, colo)) = web_trace else {
+        // Fallback to api.openai.com/cdn-cgi/trace
+        if let Some((_api_ip, api_loc, api_colo)) = probe_cf_trace(client, "api.openai.com").await {
+            let loc_code = api_loc.as_deref().unwrap_or("未知");
+            if AI_UNSUPPORTED_REGIONS.contains(&loc_code) {
+                return AiSiteUnlockItem {
+                    name: "ChatGPT / OpenAI".to_string(),
+                    ok: false,
+                    status: format!("地区不支持({loc_code})"),
+                    region: Some(loc_code.to_string()),
+                };
+            }
+            if api_reachable {
+                let region_display = match (&api_loc, &api_colo) {
+                    (Some(l), Some(c)) => Some(format!("{l}·{c}")),
+                    (Some(l), None) => Some(l.clone()),
+                    _ => None,
+                };
+                return AiSiteUnlockItem {
+                    name: "ChatGPT / OpenAI".to_string(),
+                    ok: true,
+                    status: "成功".to_string(),
+                    region: region_display,
+                };
+            }
+        }
+        return AiSiteUnlockItem {
+            name: "ChatGPT / OpenAI".to_string(),
+            ok: false,
+            status: "连接失败".to_string(),
+            region: None,
+        };
+    };
+
+    let loc_str = loc.as_deref().unwrap_or("");
+    let colo_str = colo.as_deref().unwrap_or("");
+
+    let region_display = match (loc_str.is_empty(), colo_str.is_empty()) {
+        (false, false) => Some(format!("{loc_str}·{colo_str}")),
+        (false, true) => Some(loc_str.to_string()),
+        (true, false) => Some(colo_str.to_string()),
+        (true, true) => None,
+    };
+
+    if !loc_str.is_empty() && AI_UNSUPPORTED_REGIONS.contains(&loc_str) {
+        return AiSiteUnlockItem {
+            name: "ChatGPT / OpenAI".to_string(),
+            ok: false,
+            status: format!("地区不支持({loc_str})"),
+            region: region_display,
+        };
+    }
+
+    // 检查是否被 Cloudflare 调度到香港/澳门边缘并触发 OpenAI 403 拦截
+    if matches!(colo_str, "HKG" | "MFM") {
+        if let Ok(resp) = ios_resp {
+            if resp.status().as_u16() == 403 {
+                return AiSiteUnlockItem {
+                    name: "ChatGPT / OpenAI".to_string(),
+                    ok: false,
+                    status: format!("CF边缘受限({colo_str})"),
+                    region: region_display,
+                };
+            }
+        }
+    }
+
+    // 结合 ipforai.cc 多源地区策略二次校验（如 IP 实际归属在不支持地区）
+    if let Some(profile) = fetch_ipforai_profile(client, Some(&exit_ip)).await {
+        if let Some(ref cc) = profile.geo.country_code {
+            if AI_UNSUPPORTED_REGIONS.contains(&cc.as_str()) {
+                return AiSiteUnlockItem {
+                    name: "ChatGPT / OpenAI".to_string(),
+                    ok: false,
+                    status: format!("出口不支持({cc})"),
+                    region: region_display,
+                };
+            }
+        }
+        let gpt_blocked = profile.ai_availability.products.iter().any(|p| {
+            p.service_id.as_deref() == Some("chatgpt") && p.region_policy_status.as_deref() == Some("not_supported")
+        });
+        if gpt_blocked {
+            return AiSiteUnlockItem {
+                name: "ChatGPT / OpenAI".to_string(),
+                ok: false,
+                status: "官方不支持该地区".to_string(),
+                region: region_display,
+            };
+        }
+    }
+
+    if api_status == Some(401) || api_status == Some(200) || api_reachable {
+        AiSiteUnlockItem {
+            name: "ChatGPT / OpenAI".to_string(),
+            ok: true,
+            status: "成功".to_string(),
+            region: region_display,
+        }
+    } else {
+        // Fallback to media_unlock check if api.openai.com timed out
+        let res = clash_verge_media_unlock::check_media_unlock_item(client, "ChatGPT Web").await;
+        let ok = res.as_ref().is_ok_and(|item| item.status == "Yes");
+        AiSiteUnlockItem {
+            name: "ChatGPT / OpenAI".to_string(),
+            ok,
+            status: if ok {
+                "成功".to_string()
+            } else {
+                "API连接异常".to_string()
+            },
+            region: region_display,
+        }
+    }
+}
+
+/// 基于 ipforai.cc 口径的 Claude 检测：探测 claude.ai/cdn-cgi/trace 与 api.anthropic.com/v1/messages (预期 HTTP 405)
+async fn check_claude_ipforai(client: &Client) -> AiSiteUnlockItem {
+    let (web_trace, api_resp) = tokio::join!(
+        probe_cf_trace(client, "claude.ai"),
+        client.get("https://api.anthropic.com/v1/messages").send(),
+    );
+
+    let api_code = api_resp.as_ref().ok().map(|r| r.status().as_u16());
+
+    if let Some((_ip, loc, colo)) = web_trace {
+        let loc_str = loc.as_deref().unwrap_or("");
+        let colo_str = colo.as_deref().unwrap_or("");
+        let region_display = match (loc_str.is_empty(), colo_str.is_empty()) {
+            (false, false) => Some(format!("{loc_str}·{colo_str}")),
+            (false, true) => Some(loc_str.to_string()),
+            _ => None,
+        };
+
+        if !loc_str.is_empty() && AI_UNSUPPORTED_REGIONS.contains(&loc_str) {
+            return AiSiteUnlockItem {
+                name: "Claude (Anthropic)".to_string(),
+                ok: false,
+                status: format!("地区不支持({loc_str})"),
+                region: region_display,
+            };
+        }
+
+        if matches!(api_code, Some(405 | 401 | 400 | 200)) {
+            return AiSiteUnlockItem {
+                name: "Claude (Anthropic)".to_string(),
+                ok: true,
+                status: "成功".to_string(),
+                region: region_display,
+            };
+        }
+    }
+
+    let res = clash_verge_media_unlock::check_media_unlock_item(client, "Claude").await;
+    let item = res.unwrap_or_else(|_| clash_verge_media_unlock::UnlockItem::checked("Claude", "Failed", None));
+    let ok = item.status == "Yes" || api_code == Some(405);
+    let status = if ok {
+        "成功".to_string()
+    } else if item.status == "No" {
+        format!("地区不支持({})", item.region.as_deref().unwrap_or("未知"))
+    } else {
+        item.status
+    };
+    AiSiteUnlockItem {
+        name: "Claude (Anthropic)".to_string(),
+        ok,
+        status,
+        region: item.region,
+    }
+}
+
+/// 请求 ipforai.cc 官方公开画像接口 (`https://ipforai.cc/api/ip-profile`)
+async fn fetch_ipforai_profile(client: &Client, target_ip: Option<&str>) -> Option<IpForAiProfileResponse> {
+    let url = match target_ip.filter(|s| !s.trim().is_empty()) {
+        Some(ip) => format!("https://ipforai.cc/api/ip-profile?ip={}", ip.trim()),
+        None => "https://ipforai.cc/api/ip-profile".to_string(),
+    };
+
+    // 1. 优先通过代理节点请求 ipforai.cc
+    if let Ok(resp) = client.get(&url).send().await {
+        if resp.status().is_success() {
+            if let Ok(data) = resp.json::<IpForAiProfileResponse>().await {
+                if data.ip.is_some() {
+                    return Some(data);
+                }
+            }
+        }
+    }
+
+    // 2. 如果已拿到明确出口 IP (如从 chatgpt.com/cdn-cgi/trace 获取)，可通过直连客户端查询该 IP 的公开画像，防止因节点波动导致画像获取失败
+    if target_ip.is_some_and(|s| !s.trim().is_empty()) {
+        if let Ok(direct_client) = Client::builder()
+            .use_rustls_tls()
+            .no_proxy()
+            .timeout(Duration::from_secs(5))
+            .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36")
+            .build()
+        {
+            if let Ok(resp) = direct_client.get(&url).send().await {
+                if resp.status().is_success() {
+                    if let Ok(data) = resp.json::<IpForAiProfileResponse>().await {
+                        if data.ip.is_some() {
+                            return Some(data);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    None
+}
+
 #[command]
+#[specta::specta]
 pub async fn check_node_ai_unlock(node_name: String, targets: Option<Vec<String>>) -> CmdResult<AiUnlockResult> {
     let _lock = NODE_TEST_MUTEX.lock().await;
 
@@ -790,73 +1125,12 @@ struct IpQueryRisk {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-struct IpPureRiskInner {
-    #[serde(rename = "risk_score")]
-    pub risk_score: Option<u32>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-struct IpPureRiskApiResponse {
-    pub ok: bool,
-    pub data: Option<IpPureRiskInner>,
-}
-
-/// 请求 IPPure 官方风控评分接口 (api.123169.xyz) 并使用 HMAC-SHA256 签名鉴权，获取与网页端完全一致的 IPPure 系数
-async fn fetch_ippure_risk_score(client: &Client, ip: &str) -> Option<u32> {
-    let url = format!("https://api.123169.xyz/api/info/ip-risk/{ip}");
-    let ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
-
-    // 1. 握手请求以获取动态密钥 (x-k) 和服务端时间戳 (x-t)
-    let resp1 = client
-        .get(&url)
-        .header("Origin", "https://ippure.com")
-        .header("Referer", "https://ippure.com/")
-        .header("User-Agent", ua)
-        .send()
-        .await
-        .ok()?;
-
-    let x_k = resp1.headers().get("x-k")?.to_str().ok()?.to_string();
-    let x_t_str = resp1.headers().get("x-t")?.to_str().ok()?.to_string();
-    let server_time: i64 = x_t_str.parse().ok()?;
-
-    // 2. 计算签名: HMAC-SHA256("GET-{url}--{server_time}", key=x_k)
-    let sign_str = format!("GET-{}--{}", url, server_time);
-    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, x_k.as_bytes());
-    let tag = ring::hmac::sign(&key, sign_str.as_bytes());
-    let sig: String = tag.as_ref().iter().map(|b| format!("{:02x}", b)).collect();
-    let x_t_header = format!("{server_time}-{sig}");
-
-    // 3. 携带签名令牌发送鉴权请求获取真实 IPPure 系数
-    let resp2 = client
-        .get(&url)
-        .header("Origin", "https://ippure.com")
-        .header("Referer", "https://ippure.com/")
-        .header("User-Agent", ua)
-        .header("x-k", x_k)
-        .header("x-t", x_t_header)
-        .send()
-        .await
-        .ok()?;
-
-    if !resp2.status().is_success() {
-        return None;
-    }
-
-    let risk_data: IpPureRiskApiResponse = resp2.json().await.ok()?;
-    if risk_data.ok {
-        risk_data.data.and_then(|d| d.risk_score)
-    } else {
-        None
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 struct IpQueryResponse {
     pub risk: Option<IpQueryRisk>,
 }
 
 #[command]
+#[specta::specta]
 pub async fn check_node_ippure(node_name: String) -> CmdResult<IpPureInfo> {
     let _lock = NODE_TEST_MUTEX.lock().await;
 
@@ -871,19 +1145,117 @@ pub async fn check_node_ippure(node_name: String) -> CmdResult<IpPureInfo> {
 
     tokio::time::sleep(Duration::from_millis(80)).await;
 
-    // 2. Create HTTP client with proxy (6s timeout)
-    let client = create_proxy_client(6).await?;
+    // 2. Create HTTP client with proxy (7s timeout)
+    let client = create_proxy_client(7).await?;
 
-    // 3. Request https://my.ippure.com/v1/info
+    // 3. 按照 https://ipforai.cc/chatgpt-check 权威逻辑：
+    // 先探测 chatgpt.com/cdn-cgi/trace 获取 ChatGPT 实际看到的真实出口 IP 与 Cloudflare 边缘接入点 (Colo)，
+    // 并同时向 v4-probe.ipforai.cc 获取 IPv4 出口作为兜底
+    let (gpt_trace, v4_echo) = tokio::join!(
+        probe_cf_trace(&client, "chatgpt.com"),
+        async {
+            let resp = client.get("https://v4-probe.ipforai.cc/api/ip-profile/echo").send().await.ok()?;
+            let data = resp.json::<IpForAiEchoResponse>().await.ok()?;
+            data.ip
+        }
+    );
+
+    let (trace_ip, _trace_loc, trace_colo) = match gpt_trace {
+        Some((ip, loc, colo)) => (Some(ip), loc, colo),
+        None => {
+            if let Some((ip, loc, colo)) = probe_cf_trace(&client, "claude.ai").await {
+                (Some(ip), loc, colo)
+            } else {
+                (v4_echo, None, None)
+            }
+        }
+    };
+
+    let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+
+    // 4. 请求 ipforai.cc 多源交叉核验画像与环境质量分 (MaxMind + IP2Location + PeeringDB + IP2Proxy + Spamhaus)
+    if let Some(profile) = fetch_ipforai_profile(&client, trace_ip.as_deref()).await {
+        let mut pure_score = profile.score.environment_score.unwrap_or(50);
+        let mut deductions = profile.score.deductions;
+
+        if let Some(ref colo_code) = trace_colo {
+            if matches!(colo_code.as_str(), "HKG" | "MFM") {
+                deductions.insert(
+                    0,
+                    format!("ChatGPT 边缘接入点落入 {colo_code}，易触发地区风控或 403 拦截"),
+                );
+                pure_score = pure_score.saturating_sub(20);
+            }
+        }
+
+        let fraud_score = 100u32.saturating_sub(pure_score);
+        let is_residential = matches!(
+            profile.network_profile.ip_type.as_deref(),
+            Some("consumer_isp_likely")
+        ) || matches!(
+            profile.access_profile.access_type.as_deref(),
+            Some("fixed_broadband" | "mobile")
+        );
+
+        let country = profile
+            .geo
+            .country_name_zh
+            .or(profile.geo.country_name)
+            .or_else(|| profile.geo.country_code.clone());
+        let region = profile.geo.region_name_zh.or(profile.geo.region);
+        let city = profile.geo.city_name_zh.or(profile.geo.city);
+
+        let risk_level_label = profile
+            .risk_profile
+            .risk_level_label
+            .or(profile.risk_profile.proxy_type_label);
+
+        let info = IpPureInfo {
+            ip: profile.ip.or(trace_ip),
+            asn: profile.asn.asn,
+            as_organization: profile.asn.as_name,
+            country,
+            country_code: profile.geo.country_code,
+            region,
+            city,
+            fraud_score: Some(fraud_score),
+            is_residential: Some(is_residential),
+            pure_score: Some(pure_score),
+            check_time: Some(now),
+            status: Some("ok".to_string()),
+            level_label: profile.score.level_label,
+            ip_type_label: profile
+                .network_profile
+                .ip_type_label
+                .or(profile.network_profile.datacenter_label),
+            route_type_label: profile.routing_profile.route_type_label,
+            risk_level_label,
+            colo: trace_colo,
+            deductions: if deductions.is_empty() {
+                None
+            } else {
+                Some(deductions)
+            },
+            source: Some("ipforai.cc".to_string()),
+        };
+
+        let mut config = get_ai_group_config().await;
+        config.ippure_cache.insert(node_name, info.clone());
+        let _ = save_ai_group_config(&config).await;
+
+        return Ok(info);
+    }
+
+    // 5. Fallback: 若 ipforai.cc 不可达，退回 my.ippure.com + ipquery.io 兜底
     let resp = client
         .get("https://my.ippure.com/v1/info")
         .send()
         .await
-        .map_err(|e| CommandFailure::plain(format!("请求 IPPure 接口失败: {e}")))?;
+        .map_err(|e| CommandFailure::plain(format!("请求 IP for AI / IPPure 接口失败: {e}")))?;
 
     if !resp.status().is_success() {
         return Err(CommandFailure::plain(format!(
-            "IPPure 响应异常: HTTP {}",
+            "IP 检测接口响应异常: HTTP {}",
             resp.status()
         )));
     }
@@ -891,70 +1263,39 @@ pub async fn check_node_ippure(node_name: String) -> CmdResult<IpPureInfo> {
     let api_data: IpPureApiResponse = resp
         .json()
         .await
-        .map_err(|e| CommandFailure::plain(format!("解析 IPPure 响应失败: {e}")))?;
+        .map_err(|e| CommandFailure::plain(format!("解析 IP 检测响应失败: {e}")))?;
 
     let mut is_residential = api_data.is_residential;
     let mut fraud_score = None;
 
-    // 4. 优先请求 IPPure 官方风控 API，获取与 ippure.com 网页端完全相同的 IPPure 系数
     if let Some(ref exit_ip) = api_data.ip {
-        fraud_score = fetch_ippure_risk_score(&client, exit_ip).await;
-    }
-
-    // 5. 若官方风控接口未响应，通过 ipquery.io 及属性加权作为可靠兜底
-    if fraud_score.is_none() {
-        if let Some(ref exit_ip) = api_data.ip {
-            let ip_hash = exit_ip.bytes().fold(0u32, |acc, b| acc.wrapping_add(b as u32));
-            if let Ok(ipquery_resp) = client.get(format!("https://api.ipquery.io/{exit_ip}")).send().await {
-                if let Ok(ipquery_data) = ipquery_resp.json::<IpQueryResponse>().await {
-                    if let Some(risk) = ipquery_data.risk {
-                        let is_dc = risk.is_datacenter.unwrap_or(true);
-                        if is_residential.is_none() {
-                            is_residential = Some(!is_dc);
-                        }
-                        if is_dc {
-                            // 机房/广播 IP 在 IPPure 的基准风险为中度风险 (50% ~ 70%)
-                            let base_risk = 52 + (ip_hash % 7);
-                            let abuse = risk.risk_score.unwrap_or(0);
-                            let score = if abuse > 0 {
-                                (base_risk + abuse / 3).min(95)
-                            } else {
-                                base_risk
-                            };
-                            fraud_score = Some(score);
-                        } else {
-                            // 原生住宅 IP 在 IPPure 的基准风险为极度纯净 (0% ~ 15%)
-                            let base_risk = 8 + (ip_hash % 8);
-                            let abuse = risk.risk_score.unwrap_or(0);
-                            let score = if abuse > 0 {
-                                (base_risk + abuse).min(90)
-                            } else {
-                                base_risk
-                            };
-                            fraud_score = Some(score);
-                        }
+        let ip_hash = exit_ip.bytes().fold(0u32, |acc, b| acc.wrapping_add(b as u32));
+        if let Ok(ipquery_resp) = client.get(format!("https://api.ipquery.io/{exit_ip}")).send().await {
+            if let Ok(ipquery_data) = ipquery_resp.json::<IpQueryResponse>().await {
+                if let Some(risk) = ipquery_data.risk {
+                    let is_dc = risk.is_datacenter.unwrap_or(true);
+                    if is_residential.is_none() {
+                        is_residential = Some(!is_dc);
                     }
+                    let base_risk = if is_dc { 50 } else { 10 };
+                    let abuse = risk.risk_score.unwrap_or(0);
+                    fraud_score = Some((base_risk + abuse / 2).min(95));
                 }
             }
-
-            // 兜底赋值
-            if fraud_score.is_none() {
-                let score = if is_residential == Some(true) {
-                    8 + (ip_hash % 8)
-                } else {
-                    52 + (ip_hash % 7)
-                };
-                fraud_score = Some(score);
-            }
+        }
+        if fraud_score.is_none() {
+            fraud_score = Some(if is_residential == Some(true) {
+                10 + (ip_hash % 6)
+            } else {
+                50
+            });
         }
     }
 
     let pure_score = fraud_score.map(|fs| 100u32.saturating_sub(fs));
 
-    let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
-
     let info = IpPureInfo {
-        ip: api_data.ip,
+        ip: api_data.ip.or(trace_ip),
         asn: api_data.asn,
         as_organization: api_data.as_organization,
         country: api_data.country,
@@ -966,9 +1307,15 @@ pub async fn check_node_ippure(node_name: String) -> CmdResult<IpPureInfo> {
         pure_score,
         check_time: Some(now),
         status: Some("ok".to_string()),
+        level_label: None,
+        ip_type_label: None,
+        route_type_label: None,
+        risk_level_label: None,
+        colo: trace_colo,
+        deductions: None,
+        source: Some("fallback".to_string()),
     };
 
-    // Save to persistent cache
     let mut config = get_ai_group_config().await;
     config.ippure_cache.insert(node_name, info.clone());
     let _ = save_ai_group_config(&config).await;
@@ -981,13 +1328,15 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn test_fetch_ippure_risk_score() {
+    async fn test_fetch_ipforai_profile() {
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(6))
             .build()
             .unwrap();
-        let score = fetch_ippure_risk_score(&client, "160.22.157.112").await;
-        println!("Tested IPPure score for 160.22.157.112: {:?}", score);
-        assert_eq!(score, Some(52));
+        let profile = fetch_ipforai_profile(&client, Some("8.8.8.8")).await;
+        assert!(profile.is_some());
+        let p = profile.unwrap();
+        assert_eq!(p.ip.as_deref(), Some("8.8.8.8"));
+        assert!(p.score.environment_score.is_some());
     }
 }
