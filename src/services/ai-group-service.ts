@@ -685,9 +685,12 @@ class AiGroupService {
       }
     }
 
+    const normalizedLabel =
+      customLevelLabel === '待检查' ? '中等' : customLevelLabel
+
     const pureScore = Math.max(0, 100 - fraudScore)
     if (pureScore >= 85) {
-      const label = customLevelLabel || '优秀'
+      const label = normalizedLabel || '优秀'
       return {
         fraudScore,
         score: pureScore,
@@ -698,7 +701,7 @@ class AiGroupService {
       }
     }
     if (pureScore >= 75) {
-      const label = customLevelLabel || '良好'
+      const label = normalizedLabel || '良好'
       return {
         fraudScore,
         score: pureScore,
@@ -709,7 +712,7 @@ class AiGroupService {
       }
     }
     if (pureScore >= 60) {
-      const label = customLevelLabel || '一般'
+      const label = normalizedLabel || '一般'
       return {
         fraudScore,
         score: pureScore,
@@ -720,7 +723,7 @@ class AiGroupService {
       }
     }
     if (pureScore >= 50) {
-      const label = customLevelLabel || '待检查'
+      const label = normalizedLabel || '中等'
       return {
         fraudScore,
         score: pureScore,
@@ -731,7 +734,7 @@ class AiGroupService {
       }
     }
     if (pureScore >= 30) {
-      const label = customLevelLabel || '较高风险'
+      const label = normalizedLabel || '较高风险'
       return {
         fraudScore,
         score: pureScore,
@@ -741,7 +744,7 @@ class AiGroupService {
         bgColor: 'rgba(249, 115, 22, 0.12)',
       }
     }
-    const label = customLevelLabel || '高风险'
+    const label = normalizedLabel || '高风险'
     return {
       fraudScore,
       score: pureScore,
